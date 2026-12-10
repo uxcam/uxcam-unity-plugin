@@ -54,7 +54,6 @@ namespace UXCamSDK.Internal
         public bool IsRecording() => _UXCam_IsRecording();
         public void PauseScreenRecording() => _UXCam_PauseScreenRecording();
         public void ResumeScreenRecording() => _UXCam_ResumeScreenRecording();
-        public void AllowShortBreakForAnotherApp(bool continueSession) => _UXCam_AllowShortBreakForAnotherApp(continueSession);
 
         public void OptInOverall() => _UXCam_OptInOverall();
         public void OptOutOverall() => _UXCam_OptOutOverall();
@@ -70,15 +69,13 @@ namespace UXCamSDK.Internal
 
         public void SetUserIdentity(string userIdentity) => _UXCam_SetUserIdentity(userIdentity);
         public void SetUserProperty(string key, string jsonValue) => _UXCam_SetUserProperty(key, jsonValue);
-        public void SetSessionProperty(string key, string jsonValue) => _UXCam_SetSessionProperty(key, jsonValue);
         public void LogEvent(string eventName, string propertiesJson) => _UXCam_LogEvent(eventName, propertiesJson);
-        public void ReportBugEvent(string eventName, string propertiesJson) => _UXCam_ReportBugEvent(eventName, propertiesJson);
         public void ReportExceptionEvent(string name, string reason, string framesJson, string propertiesJson) =>
             _UXCam_ReportExceptionEvent(name, reason, framesJson, propertiesJson);
         public void SetPushNotificationToken(string token) => _UXCam_SetPushNotificationToken(token);
         public string UrlForCurrentUser() => _UXCam_UrlForCurrentUser();
         public string UrlForCurrentSession() => _UXCam_UrlForCurrentSession();
-        public int PendingUploads() => _UXCam_PendingUploads();
+        public void PendingUploads(Action<int> onResult) => onResult(_UXCam_PendingUploads());
         public void DeletePendingUploads() => _UXCam_DeletePendingUploads();
 
         public void OccludeSensitiveScreen(bool hide, bool hideGestures) => _UXCam_OccludeSensitiveScreen(hide, hideGestures);
@@ -95,7 +92,6 @@ namespace UXCamSDK.Internal
         [DllImport("__Internal")] [return: MarshalAs(UnmanagedType.I1)] static extern bool _UXCam_IsRecording();
         [DllImport("__Internal")] static extern void _UXCam_PauseScreenRecording();
         [DllImport("__Internal")] static extern void _UXCam_ResumeScreenRecording();
-        [DllImport("__Internal")] static extern void _UXCam_AllowShortBreakForAnotherApp([MarshalAs(UnmanagedType.I1)] bool continueSession);
 
         [DllImport("__Internal")] static extern void _UXCam_OptInOverall();
         [DllImport("__Internal")] static extern void _UXCam_OptOutOverall();
@@ -111,9 +107,7 @@ namespace UXCamSDK.Internal
 
         [DllImport("__Internal")] static extern void _UXCam_SetUserIdentity(string userIdentity);
         [DllImport("__Internal")] static extern void _UXCam_SetUserProperty(string key, string jsonValue);
-        [DllImport("__Internal")] static extern void _UXCam_SetSessionProperty(string key, string jsonValue);
         [DllImport("__Internal")] static extern void _UXCam_LogEvent(string eventName, string propertiesJson);
-        [DllImport("__Internal")] static extern void _UXCam_ReportBugEvent(string eventName, string propertiesJson);
         [DllImport("__Internal")] static extern void _UXCam_ReportExceptionEvent(string name, string reason, string framesJson, string propertiesJson);
         [DllImport("__Internal")] static extern void _UXCam_SetPushNotificationToken(string token);
         [DllImport("__Internal")] static extern string _UXCam_UrlForCurrentUser();

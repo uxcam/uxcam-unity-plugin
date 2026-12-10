@@ -21,7 +21,6 @@ namespace UXCamSDK.Internal
         public bool IsRecording() => false;
         public void PauseScreenRecording() => Log(nameof(PauseScreenRecording));
         public void ResumeScreenRecording() => Log(nameof(ResumeScreenRecording));
-        public void AllowShortBreakForAnotherApp(bool continueSession) => Log($"AllowShortBreakForAnotherApp({continueSession})");
 
         public void OptInOverall() { m_OptedIn = true; Log(nameof(OptInOverall)); }
         public void OptOutOverall() { m_OptedIn = false; Log(nameof(OptOutOverall)); }
@@ -37,14 +36,12 @@ namespace UXCamSDK.Internal
 
         public void SetUserIdentity(string userIdentity) => Log($"SetUserIdentity(\"{userIdentity}\")");
         public void SetUserProperty(string key, string jsonValue) => Log($"SetUserProperty(\"{key}\", {jsonValue})");
-        public void SetSessionProperty(string key, string jsonValue) => Log($"SetSessionProperty(\"{key}\", {jsonValue})");
         public void LogEvent(string eventName, string propertiesJson) => Log($"LogEvent(\"{eventName}\", {propertiesJson ?? "null"})");
-        public void ReportBugEvent(string eventName, string propertiesJson) => Log($"ReportBugEvent(\"{eventName}\", {propertiesJson ?? "null"})");
         public void ReportExceptionEvent(string name, string reason, string framesJson, string propertiesJson) => Log($"ReportExceptionEvent({name}: {reason})");
         public void SetPushNotificationToken(string token) => Log(nameof(SetPushNotificationToken));
         public string UrlForCurrentUser() => null;
         public string UrlForCurrentSession() => null;
-        public int PendingUploads() => 0;
+        public void PendingUploads(Action<int> onResult) => onResult(0);
         public void DeletePendingUploads() => Log(nameof(DeletePendingUploads));
 
         public void OccludeSensitiveScreen(bool hide, bool hideGestures) => Log($"OccludeSensitiveScreen({hide}, {hideGestures})");

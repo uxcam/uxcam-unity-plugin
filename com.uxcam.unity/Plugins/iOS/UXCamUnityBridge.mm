@@ -168,14 +168,6 @@ bool _UXCam_IsRecording(void) { return UXCam.isRecording; }
 void _UXCam_PauseScreenRecording(void) { [UXCam pauseScreenRecording]; }
 void _UXCam_ResumeScreenRecording(void) { [UXCam resumeScreenRecording]; }
 
-void _UXCam_AllowShortBreakForAnotherApp(bool continueSession)
-{
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wdeprecated-declarations"
-    [UXCam allowShortBreakForAnotherApp:continueSession];
-#pragma clang diagnostic pop
-}
-
 void _UXCam_OptInOverall(void) { [UXCam optInOverall]; }
 void _UXCam_OptOutOverall(void) { [UXCam optOutOverall]; }
 bool _UXCam_OptInOverallStatus(void) { return UXCam.optInOverallStatus; }
@@ -213,13 +205,6 @@ void _UXCam_SetUserProperty(const char *key, const char *jsonValue)
     [UXCam setUserProperty:UXCamUnityString(key) value:value];
 }
 
-void _UXCam_SetSessionProperty(const char *key, const char *jsonValue)
-{
-    id value = UXCamUnityJSON(jsonValue);
-    if (value == nil || value == NSNull.null) return;
-    [UXCam setSessionProperty:UXCamUnityString(key) value:value];
-}
-
 void _UXCam_LogEvent(const char *eventName, const char *propertiesJson)
 {
     NSDictionary *properties = UXCamUnityDictionary(propertiesJson);
@@ -227,13 +212,6 @@ void _UXCam_LogEvent(const char *eventName, const char *propertiesJson)
         [UXCam logEvent:UXCamUnityString(eventName) withProperties:properties];
     else
         [UXCam logEvent:UXCamUnityString(eventName)];
-}
-
-void _UXCam_ReportBugEvent(const char *eventName, const char *propertiesJson)
-{
-    // reportBugEvent:properties: is deprecated on iOS in favour of exception events.
-    NSException *bug = [NSException exceptionWithName:UXCamUnityString(eventName) reason:nil userInfo:nil];
-    [UXCam reportExceptionEvent:bug properties:UXCamUnityDictionary(propertiesJson)];
 }
 
 void _UXCam_ReportExceptionEvent(const char *name, const char *reason, const char *framesJson, const char *propertiesJson)

@@ -84,13 +84,6 @@ namespace UXCamSDK
         /// <summary>Resumes screen recording after <see cref="PauseScreenRecording"/>.</summary>
         public static void ResumeScreenRecording() => Platform.ResumeScreenRecording();
 
-        /// <summary>
-        /// Keeps the session alive while the user briefly leaves the app, for example to share or to pick a photo.
-        /// Call it right before presenting the other app.
-        /// </summary>
-        /// <param name="continueSession"><c>true</c> to continue the current session when the user comes back.</param>
-        public static void AllowShortBreakForAnotherApp(bool continueSession) => Platform.AllowShortBreakForAnotherApp(continueSession);
-
         #endregion
 
         #region Opt in / out
@@ -171,18 +164,6 @@ namespace UXCamSDK
         /// <inheritdoc cref="SetUserProperty(string,string)"/>
         public static void SetUserProperty(string key, bool value) => SetUserPropertyCore(key, value);
 
-        /// <summary>Sets a property on the current session.</summary>
-        public static void SetSessionProperty(string key, string value) => SetSessionPropertyCore(key, value);
-
-        /// <inheritdoc cref="SetSessionProperty(string,string)"/>
-        public static void SetSessionProperty(string key, int value) => SetSessionPropertyCore(key, value);
-
-        /// <inheritdoc cref="SetSessionProperty(string,string)"/>
-        public static void SetSessionProperty(string key, float value) => SetSessionPropertyCore(key, value);
-
-        /// <inheritdoc cref="SetSessionProperty(string,string)"/>
-        public static void SetSessionProperty(string key, bool value) => SetSessionPropertyCore(key, value);
-
         /// <summary>Logs a custom event.</summary>
         /// <param name="eventName">The event name.</param>
         /// <param name="properties">
@@ -192,13 +173,6 @@ namespace UXCamSDK
         {
             if (!RequireNonEmpty(eventName, nameof(LogEvent))) return;
             Platform.LogEvent(eventName, properties == null || properties.Count == 0 ? null : MiniJson.Serialize(properties));
-        }
-
-        /// <summary>Reports a bug event, shown in the session timeline and in the Issues dashboard.</summary>
-        public static void ReportBugEvent(string eventName, IDictionary<string, object> properties = null)
-        {
-            if (!RequireNonEmpty(eventName, nameof(ReportBugEvent))) return;
-            Platform.ReportBugEvent(eventName, properties == null || properties.Count == 0 ? null : MiniJson.Serialize(properties));
         }
 
         /// <summary>Reports a handled C# exception, including its stack trace.</summary>
@@ -231,8 +205,14 @@ namespace UXCamSDK
         /// <summary>Dashboard URL for the current session, or <c>null</c> before the session is verified.</summary>
         public static string UrlForCurrentSession() => Platform.UrlForCurrentSession();
 
-        /// <summary>Number of sessions recorded but not yet uploaded.</summary>
-        public static int PendingUploads() => Platform.PendingUploads();
+        /// <summary>Reports the number of sessions recorded but not yet uploaded.</summary>
+        /// <param name="onResult">Invoked once on the main thread with the count.</param>
+        public static void PendingUploads(Action<int> onResult)
+        {
+            if (onResult == null) throw new ArgumentNullException(nameof(onResult));
+            UXCamRuntime.EnsureCreated();
+            Platform.PendingUploads(count => UXCamMainThread.Post(() => onResult(count)));
+        }
 
         /// <summary>Deletes sessions recorded but not yet uploaded.</summary>
         public static void DeletePendingUploads() => Platform.DeletePendingUploads();
@@ -319,12 +299,6 @@ namespace UXCamSDK
         {
             if (!RequireNonEmpty(key, nameof(SetUserProperty))) return;
             Platform.SetUserProperty(key, MiniJson.Serialize(value));
-        }
-
-        static void SetSessionPropertyCore(string key, object value)
-        {
-            if (!RequireNonEmpty(key, nameof(SetSessionProperty))) return;
-            Platform.SetSessionProperty(key, MiniJson.Serialize(value));
         }
 
         static bool RequireNonEmpty(string value, string caller)

@@ -51,6 +51,11 @@ public final class UXCamUnityBridge {
         void onResult(boolean verified, String error);
     }
 
+    @Keep
+    public interface PendingUploadsCallback {
+        void onResult(int count);
+    }
+
     private UXCamUnityBridge() {
     }
 
@@ -114,12 +119,6 @@ public final class UXCamUnityBridge {
     @Keep
     public static void resumeScreenRecording() {
         dispatch(new Runnable() { @Override public void run() { UXCam.resumeScreenRecording(); } });
-    }
-
-    @Keep
-    @SuppressWarnings("deprecation")
-    public static void allowShortBreakForAnotherApp(final boolean continueSession) {
-        dispatch(new Runnable() { @Override public void run() { UXCam.allowShortBreakForAnotherApp(continueSession); } });
     }
 
     @Keep
@@ -201,22 +200,6 @@ public final class UXCamUnityBridge {
         });
     }
 
-    // The non-boolean overloads are marked @Deprecated in the SDK without a replacement; they remain the only API.
-    @Keep
-    @SuppressWarnings("deprecation")
-    public static void setSessionProperty(final String key, final String jsonValue) {
-        dispatch(new Runnable() {
-            @Override
-            public void run() {
-                Object value = parseScalar(jsonValue);
-                if (value instanceof Boolean) UXCam.setSessionProperty(key, (boolean) (Boolean) value);
-                else if (value instanceof Integer) UXCam.setSessionProperty(key, (int) (Integer) value);
-                else if (value instanceof Float) UXCam.setSessionProperty(key, (float) (Float) value);
-                else if (value != null) UXCam.setSessionProperty(key, value.toString());
-            }
-        });
-    }
-
     @Keep
     public static void logEvent(final String eventName, final String propertiesJson) {
         dispatch(new Runnable() {
@@ -225,18 +208,6 @@ public final class UXCamUnityBridge {
                 Map<String, Object> properties = parseObject(propertiesJson);
                 if (properties.isEmpty()) UXCam.logEvent(eventName);
                 else UXCam.logEvent(eventName, properties);
-            }
-        });
-    }
-
-    @Keep
-    public static void reportBugEvent(final String eventName, final String propertiesJson) {
-        dispatch(new Runnable() {
-            @Override
-            public void run() {
-                Map<String, Object> properties = parseObject(propertiesJson);
-                if (properties.isEmpty()) UXCam.reportBugEvent(eventName);
-                else UXCam.reportBugEvent(eventName, properties);
             }
         });
     }
@@ -281,15 +252,15 @@ public final class UXCamUnityBridge {
         }
     }
 
-    // Deprecated in favour of a callback because it blocks; it's called on the Unity thread, not the UI thread.
     @Keep
-    @SuppressWarnings("deprecation")
-    public static int pendingUploads() {
+    public static void pendingUploads(final PendingUploadsCallback callback) {
         try {
-            return UXCam.pendingUploads();
+            UXCam.pendingUploads(new UXCam.OnPendingUploadsCallback() {
+                @Override public void onResult(int count) { callback.onResult(count); }
+            });
         } catch (Throwable t) {
             Log.e(TAG, "pendingUploads failed", t);
-            return 0;
+            callback.onResult(0);
         }
     }
 
@@ -395,16 +366,13 @@ public final class UXCamUnityBridge {
         else safe.run();
     }
 
-    @SuppressWarnings("deprecation")
     static UXConfig buildConfig(JSONObject json) throws JSONException {
         UXConfig.Builder builder = new UXConfig.Builder(json.getString("userAppKey"))
                 .enableIntegrationLogging(json.optBoolean("enableIntegrationLogging", false))
                 .enableMultiSessionRecord(json.optBoolean("enableMultiSessionRecord", true))
                 .enableCrashHandling(json.optBoolean("enableCrashHandling", true))
-                .enableAutomaticScreenNameTagging(json.optBoolean("enableAutomaticScreenNameTagging", false))
-                .enableImprovedScreenCapture(json.optBoolean("enableImprovedScreenCapture", false));
-        // enableImprovedScreenCapture is a no-op on Android; enableAdvancedGestureRecognition and
-        // enableNetworkLogging are iOS-only.
+                .enableAutomaticScreenNameTagging(json.optBoolean("enableAutomaticScreenNameTagging", false));
+        // enableImprovedScreenCapture, enableAdvancedGestureRecognition and enableNetworkLogging are iOS-only.
 
         JSONArray occlusionsJson = json.optJSONArray("occlusions");
         if (occlusionsJson != null && occlusionsJson.length() > 0) {

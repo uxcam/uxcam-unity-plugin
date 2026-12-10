@@ -11,7 +11,6 @@ namespace UXCamSDK.Internal
         bool IsRecording();
         void PauseScreenRecording();
         void ResumeScreenRecording();
-        void AllowShortBreakForAnotherApp(bool continueSession);
 
         void OptInOverall();
         void OptOutOverall();
@@ -27,14 +26,12 @@ namespace UXCamSDK.Internal
 
         void SetUserIdentity(string userIdentity);
         void SetUserProperty(string key, string jsonValue);
-        void SetSessionProperty(string key, string jsonValue);
         void LogEvent(string eventName, string propertiesJson);
-        void ReportBugEvent(string eventName, string propertiesJson);
         void ReportExceptionEvent(string name, string reason, string framesJson, string propertiesJson);
         void SetPushNotificationToken(string token);
         string UrlForCurrentUser();
         string UrlForCurrentSession();
-        int PendingUploads();
+        void PendingUploads(Action<int> onResult);
         void DeletePendingUploads();
 
         void OccludeSensitiveScreen(bool hide, bool hideGestures);
