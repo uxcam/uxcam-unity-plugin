@@ -72,8 +72,6 @@ public final class UXCamUnityBridge {
                     UXConfig config = buildConfig(json);
                     // Must precede start so the session is attributed to the Unity plugin.
                     UXCam.pluginType(pluginType, pluginVersion);
-                    // Before start, so opting in doesn't restart a running session.
-                    if (json.optBoolean("optIntoVideoRecording", false)) UXCam.optIntoVideoRecording();
                     if (callback != null) UXCam.addVerificationListener(new OneShotVerificationListener(callback));
                     UXCam.startWithConfigurationCrossPlatform(activity, config);
                 } catch (Throwable t) {

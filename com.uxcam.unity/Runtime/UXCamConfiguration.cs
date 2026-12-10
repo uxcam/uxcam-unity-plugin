@@ -18,17 +18,6 @@ namespace UXCamSDK
         /// <summary>Logs integration diagnostics from the native SDK to Xcode / Logcat. Turn off for release builds.</summary>
         public bool EnableIntegrationLogging { get; set; }
 
-        /// <summary>
-        /// Unity only. Opts this device into screen video recording right before UXCam starts. Default <c>false</c>.
-        /// </summary>
-        /// <remarks>
-        /// iOS records no screen video until the device is opted in, and the opt-in persists until the app is
-        /// reinstalled. Android records video unless the device opted out. Set this only when you have the user's
-        /// consent. Opting in mid-session with <see cref="UXCam.OptIntoVideoRecording"/> restarts the session, so
-        /// passing it here avoids an extra session.
-        /// </remarks>
-        public bool OptIntoVideoRecording { get; set; }
-
         /// <summary>Records a new session each time the app returns from the background. Default <c>true</c>.</summary>
         public bool EnableMultiSessionRecord { get; set; } = true;
 
@@ -85,7 +74,6 @@ namespace UXCamSDK
                 ["enableImprovedScreenCapture"] = EnableImprovedScreenCapture,
                 ["enableAdvancedGestureRecognition"] = EnableAdvancedGestureRecognition,
                 ["enableNetworkLogging"] = EnableNetworkLogging,
-                ["optIntoVideoRecording"] = OptIntoVideoRecording,
                 ["occlusions"] = occlusions,
             };
         }

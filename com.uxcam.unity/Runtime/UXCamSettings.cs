@@ -23,9 +23,6 @@ namespace UXCamSDK
         [Tooltip("Start UXCam automatically after the first scene loads. Turn off to call UXCam.StartWithConfiguration yourself, for example after the user consents.")]
         [SerializeField] bool m_StartAutomatically = true;
 
-        [Tooltip("Opt this device into screen video recording when UXCam starts. iOS records no video without it; Android records video by default. Turn on only if you have the user's consent.")]
-        [SerializeField] bool m_OptIntoVideoRecording;
-
         [Tooltip("Tag the active scene's name as the screen name whenever the active scene changes.")]
         [SerializeField] bool m_TagScenesAutomatically = true;
 
@@ -60,7 +57,6 @@ namespace UXCamSDK
         public string IOSAppKey { get => m_IOSAppKey; set => m_IOSAppKey = value; }
         public string AndroidAppKey { get => m_AndroidAppKey; set => m_AndroidAppKey = value; }
         public bool StartAutomatically { get => m_StartAutomatically; set => m_StartAutomatically = value; }
-        public bool OptIntoVideoRecording { get => m_OptIntoVideoRecording; set => m_OptIntoVideoRecording = value; }
         public bool TagScenesAutomatically { get => m_TagScenesAutomatically; set => m_TagScenesAutomatically = value; }
         public bool CaptureUnhandledExceptions { get => m_CaptureUnhandledExceptions; set => m_CaptureUnhandledExceptions = value; }
         public bool EnableIntegrationLogging { get => m_EnableIntegrationLogging; set => m_EnableIntegrationLogging = value; }
@@ -86,7 +82,6 @@ namespace UXCamSDK
         {
             return new UXCamConfiguration(ResolveAppKey(platform))
             {
-                OptIntoVideoRecording = m_OptIntoVideoRecording,
                 TagScenesAutomatically = m_TagScenesAutomatically,
                 CaptureUnhandledExceptions = m_CaptureUnhandledExceptions,
                 EnableIntegrationLogging = m_EnableIntegrationLogging,

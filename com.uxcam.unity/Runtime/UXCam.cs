@@ -98,10 +98,13 @@ namespace UXCamSDK
         public static bool OptInOverallStatus() => Platform.OptInOverallStatus();
 
         /// <summary>
-        /// Opts the user into screen video recording. iOS records no video until this is called (Android records
-        /// video by default). Calling it during a session restarts the session; to opt in at launch, set
-        /// <see cref="UXCamConfiguration.OptIntoVideoRecording"/> instead.
+        /// Opts the user into screen video recording. Call it before <see cref="StartWithConfiguration"/> to record
+        /// video, once you have the user's consent. The choice is kept on the device.
         /// </summary>
+        /// <remarks>
+        /// With <c>Start Automatically</c>, call it from <c>Awake</c> in your first scene, which runs before the
+        /// plugin starts UXCam. Calling it during a session restarts the session.
+        /// </remarks>
         public static void OptIntoVideoRecording() => Platform.OptIntoVideoRecording();
 
         /// <summary>Opts the user out of screen video recording; events and analytics are still collected.</summary>
