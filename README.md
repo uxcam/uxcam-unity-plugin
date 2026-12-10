@@ -94,7 +94,6 @@ UXCam.AddScreenNameToIgnore("Cutscene");   // no video while this screen is visi
 ```csharp
 UXCam.SetUserIdentity(player.Id);
 UXCam.SetUserProperty("plan", "premium");
-UXCam.SetSessionProperty("level", 12);
 
 UXCam.LogEvent("Purchase", new Dictionary<string, object>
 {

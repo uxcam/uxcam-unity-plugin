@@ -34,6 +34,20 @@ namespace UXCamSDK.Internal
             }
         }
 
+        sealed class PendingUploadsCallback : AndroidJavaProxy
+        {
+            readonly Action<int> m_OnResult;
+
+            internal PendingUploadsCallback(Action<int> onResult)
+                : base(BridgeClass + "$PendingUploadsCallback")
+            {
+                m_OnResult = onResult;
+            }
+
+            [Preserve]
+            void onResult(int count) => m_OnResult?.Invoke(count);
+        }
+
         static AndroidJavaObject CurrentActivity()
         {
             using (var unityPlayer = new AndroidJavaClass("com.unity3d.player.UnityPlayer"))
@@ -59,7 +73,6 @@ namespace UXCamSDK.Internal
         public bool IsRecording() => m_Bridge.CallStatic<bool>("isRecording");
         public void PauseScreenRecording() => m_Bridge.CallStatic("pauseScreenRecording");
         public void ResumeScreenRecording() => m_Bridge.CallStatic("resumeScreenRecording");
-        public void AllowShortBreakForAnotherApp(bool continueSession) => m_Bridge.CallStatic("allowShortBreakForAnotherApp", continueSession);
 
         public void OptInOverall() => m_Bridge.CallStatic("optInOverall");
         public void OptOutOverall() => m_Bridge.CallStatic("optOutOverall");
@@ -75,15 +88,13 @@ namespace UXCamSDK.Internal
 
         public void SetUserIdentity(string userIdentity) => m_Bridge.CallStatic("setUserIdentity", userIdentity);
         public void SetUserProperty(string key, string jsonValue) => m_Bridge.CallStatic("setUserProperty", key, jsonValue);
-        public void SetSessionProperty(string key, string jsonValue) => m_Bridge.CallStatic("setSessionProperty", key, jsonValue);
         public void LogEvent(string eventName, string propertiesJson) => m_Bridge.CallStatic("logEvent", eventName, OrEmpty(propertiesJson));
-        public void ReportBugEvent(string eventName, string propertiesJson) => m_Bridge.CallStatic("reportBugEvent", eventName, OrEmpty(propertiesJson));
         public void ReportExceptionEvent(string name, string reason, string framesJson, string propertiesJson) =>
             m_Bridge.CallStatic("reportExceptionEvent", name, OrEmpty(reason), OrEmpty(framesJson), OrEmpty(propertiesJson));
         public void SetPushNotificationToken(string token) => m_Bridge.CallStatic("setPushNotificationToken", token);
         public string UrlForCurrentUser() => m_Bridge.CallStatic<string>("urlForCurrentUser");
         public string UrlForCurrentSession() => m_Bridge.CallStatic<string>("urlForCurrentSession");
-        public int PendingUploads() => m_Bridge.CallStatic<int>("pendingUploads");
+        public void PendingUploads(Action<int> onResult) => m_Bridge.CallStatic("pendingUploads", new PendingUploadsCallback(onResult));
         public void DeletePendingUploads() => m_Bridge.CallStatic("deletePendingUploads");
 
         public void OccludeSensitiveScreen(bool hide, bool hideGestures) => m_Bridge.CallStatic("occludeSensitiveScreen", hide, hideGestures);

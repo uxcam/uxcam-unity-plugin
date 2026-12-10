@@ -8,8 +8,8 @@ All notable changes to this package are documented here. The format is based on
 First release of the UPM-based UXCam Unity plugin, replacing the earlier copy-in plugin (`uxcam/uxcam-unity`).
 
 ### Added
-- `UXCam` static API for iOS and Android: sessions, opt-in/out, screen tagging, user and session properties,
-  events, bug and exception events, and occlusion. Calls are no-ops in the Editor and on other platforms.
+- `UXCam` static API for iOS and Android: sessions, opt-in/out, screen tagging, user properties, events,
+  exception events, and occlusion. Calls are no-ops in the Editor and on other platforms.
 - Project Settings > UXCam with automatic start, per-platform app keys and native SDK options.
 - Automatic screen tagging from the active Unity scene.
 - `UXCam Occlude` component and `UXCam.SetOcclusionRects` to hide parts of the Unity-rendered screen, with a
