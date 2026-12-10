@@ -127,7 +127,15 @@ namespace UXCamSDK
             Platform.TagScreenName(screenName, isAutomatic: false);
         }
 
-        /// <summary>Stops recording video while the named screen is visible.</summary>
+        /// <summary>
+        /// Leaves the named screen out of the session's screen timeline. Tags for that name are ignored until it
+        /// is removed, so the time spent there stays with the screen tagged before it.
+        /// </summary>
+        /// <remarks>
+        /// Only the timeline entry is dropped: video and touches are still recorded while the screen is visible.
+        /// To keep a screen out of the video, use <see cref="OccludeSensitiveScreen"/> or
+        /// <see cref="ApplyOcclusion"/>.
+        /// </remarks>
         public static void AddScreenNameToIgnore(string screenName)
         {
             if (!RequireNonEmpty(screenName, nameof(AddScreenNameToIgnore))) return;

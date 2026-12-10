@@ -87,8 +87,11 @@ screens, such as menus and dialogs within a scene, yourself:
 
 ```csharp
 UXCam.TagScreenName("Shop");
-UXCam.AddScreenNameToIgnore("Cutscene");   // no video while this screen is visible
+UXCam.AddScreenNameToIgnore("Cutscene");   // left out of the screen timeline
 ```
+
+An ignored screen is only dropped from the timeline; its video and touches are still recorded. To keep a screen
+out of the video, see [Hiding sensitive content](#hiding-sensitive-content).
 
 ## Events and properties
 
