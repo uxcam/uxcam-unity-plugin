@@ -43,6 +43,10 @@ namespace UXCamSDK.Samples
             paymentBlur.Screens.Add("Payment");
             configuration.Occlusions.Add(paymentBlur);
 
+            // Opting in before the start records screen video from the first session. A real app asks for the
+            // user's consent first.
+            UXCam.OptIntoVideoRecording();
+
             UXCam.StartWithConfiguration(configuration, verified =>
                 Debug.Log(verified
                     ? "[UXCam sample] Recording. Session: " + UXCam.UrlForCurrentSession()

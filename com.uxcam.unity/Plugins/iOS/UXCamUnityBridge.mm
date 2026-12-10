@@ -149,9 +149,6 @@ void _UXCam_StartWithConfiguration(const char *configJson, const char *pluginTyp
     // Must precede start so the session is attributed to the Unity plugin.
     [UXCam pluginType:UXCamUnityString(pluginType) ?: @"unity" version:UXCamUnityString(pluginVersion) ?: @""];
 
-    // iOS defaults to no video. Opting in before start avoids the session restart an opt-in triggers mid-session.
-    if (UXCamUnityBool(json, @"optIntoVideoRecording", NO)) [UXCam optIntoVideoRecordings];
-
     [UXCam startWithConfiguration:UXCamUnityConfiguration(json) completionBlock:^(BOOL started) {
         if (callback == NULL || requestId == 0) return;
         // Call back into C# on the main thread, which is Unity's thread on iOS.

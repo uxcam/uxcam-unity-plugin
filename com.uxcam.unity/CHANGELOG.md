@@ -15,7 +15,5 @@ First release of the UPM-based UXCam Unity plugin, replacing the earlier copy-in
 - `UXCam Occlude` component and `UXCam.SetOcclusionRects` to hide parts of the Unity-rendered screen, with a
   Game view preview in Play Mode.
 - Optional reporting of unhandled C# exceptions as UXCam exception events.
-- `OptIntoVideoRecording` configuration and Project Settings option, applied natively right before start. iOS
-  records no screen video without an opt-in.
 - Native dependencies resolved by Unity's External Dependency Manager: iOS `uxcam-ios` 3.11.1 (Swift Package
   Manager) and Android `com.uxcam:uxcam:3.11.2`.

@@ -76,14 +76,10 @@ namespace UXCamSDK.Editor
 
             Section("Startup");
             Field("m_StartAutomatically", "Start Automatically");
-            Field("m_OptIntoVideoRecording", "Opt Into Video Recording");
-            if (!settings.OptIntoVideoRecording)
-            {
-                EditorGUILayout.HelpBox(
-                    "iOS records no screen video until the device is opted in. Turn this on, or call " +
-                    "UXCam.OptIntoVideoRecording() once the user consents. Android records video by default.",
-                    MessageType.Warning);
-            }
+            EditorGUILayout.HelpBox(
+                "To record screen video, call UXCam.OptIntoVideoRecording() before UXCam starts, once you have " +
+                "the user's consent. With Start Automatically, call it from Awake in your first scene.",
+                MessageType.Info);
             Field("m_TagScenesAutomatically", "Tag Scenes as Screens");
             Field("m_CaptureUnhandledExceptions", "Report Unhandled C# Exceptions");
             if (!settings.StartAutomatically)

@@ -51,9 +51,8 @@ The External Dependency Manager (EDM) is installed with the package and adds the
 1. Open **Edit > Project Settings > UXCam** and click **Create UXCam Settings**.
 2. Paste your app key from the UXCam dashboard. If iOS and Android are separate UXCam apps, set the per-platform
    overrides.
-3. Decide on **Opt Into Video Recording**. iOS records no screen video until the device is opted in; Android records
-   video by default. Turn it on if you have the user's consent, or call `UXCam.OptIntoVideoRecording()` once they
-   give it.
+3. To record screen video, call `UXCam.OptIntoVideoRecording()` before UXCam starts, once you have the user's
+   consent. With **Start Automatically**, call it from `Awake` in your first scene.
 4. Build to a device. UXCam starts after the first scene loads, and each active scene is recorded as a screen.
 
 To start from code instead, for example after the user gives consent, turn off **Start Automatically** and call:
@@ -61,9 +60,10 @@ To start from code instead, for example after the user gives consent, turn off *
 ```csharp
 using UXCamSDK;
 
+if (userConsentedToRecording) UXCam.OptIntoVideoRecording(); // before start, to record screen video
+
 var configuration = new UXCamConfiguration("YOUR_APP_KEY")
 {
-    OptIntoVideoRecording = userConsentedToRecording, // iOS records no video without it
     EnableIntegrationLogging = Debug.isDebugBuild,
 };
 UXCam.StartWithConfiguration(configuration, verified => Debug.Log($"UXCam recording: {verified}"));
@@ -150,15 +150,15 @@ Hide it with `UXCam.OccludeAllTextFields(true)` or a `UXCamOccludeAllTextFields`
 ## Consent
 
 ```csharp
-UXCam.OptIntoVideoRecording();     // required for video on iOS; restarts a running session
+UXCam.OptIntoVideoRecording();     // records screen video; call it before UXCam starts
 UXCam.OptOutOfVideoRecording();    // analytics only, no screen video
 UXCam.OptOutOverall();             // no data at all
 UXCam.OptInVideoRecordingStatus();
 ```
 
-All of these persist on the device until the app is reinstalled. Video opt-in defaults differ: **off on iOS**, on
-for Android. To opt in at launch without restarting the first session, set `OptIntoVideoRecording` on the
-configuration (or in Project Settings) instead of calling the method.
+All of these persist on the device until the app is reinstalled. To record screen video, call
+`UXCam.OptIntoVideoRecording()` before `UXCam.StartWithConfiguration`, once you have the user's consent; with
+**Start Automatically**, that means `Awake` in your first scene. Calling it during a session restarts the session.
 
 ## Errors
 
@@ -171,7 +171,6 @@ native SDKs (`EnableCrashHandling`).
 
 | Feature | iOS | Android |
 |---|---|---|
-| Screen video before any opt-in call | Off: call `OptIntoVideoRecording` | On |
 | `EnableAdvancedGestureRecognition`, `EnableNetworkLogging`, `EnableImprovedScreenCapture` | Yes | Ignored |
 | `UXCamBlur.BlurType` | Yes | Default blur only |
 | `UXCamOverlay.Color` | Yes | Fixed colour |
