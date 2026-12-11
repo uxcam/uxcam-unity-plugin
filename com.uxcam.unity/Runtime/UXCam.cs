@@ -100,8 +100,9 @@ namespace UXCamSDK
         public static bool OptInOverallStatus() => Platform.OptInOverallStatus();
 
         /// <summary>
-        /// Opts the user into screen video recording. Call it before <see cref="StartWithConfiguration"/> to record
-        /// video, once you have the user's consent. The choice is kept on the device.
+        /// Opts the user into screen video recording. Call it before <see cref="StartWithConfiguration"/>, once you have
+        /// the user's consent. Until you choose, Android records screen video and iOS doesn't. The choice is kept on the
+        /// device.
         /// </summary>
         /// <remarks>
         /// With <c>Start Automatically</c>, call it from <c>Awake</c> in your first scene, which runs before the
@@ -109,7 +110,10 @@ namespace UXCamSDK
         /// </remarks>
         public static void OptIntoVideoRecording() => Platform.OptIntoVideoRecording();
 
-        /// <summary>Opts the user out of screen video recording; events and analytics are still collected.</summary>
+        /// <summary>
+        /// Opts the user out of screen video recording; events and analytics are still collected. Call it before
+        /// <see cref="StartWithConfiguration"/> to record no video at all.
+        /// </summary>
         public static void OptOutOfVideoRecording() => Platform.OptOutOfVideoRecording();
 
         /// <summary>Whether the user is opted into screen video recording.</summary>
