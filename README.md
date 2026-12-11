@@ -38,9 +38,10 @@ The External Dependency Manager (EDM) is installed with the package and adds the
 - **iOS:** the [`uxcam-ios`](https://github.com/uxcam/uxcam-ios) Swift package. Keep **Swift Package Manager
   Integration** on in *Project Settings > External Dependency Manager > iOS Resolver*. The plugin doesn't use
   CocoaPods.
-- **Android:** `com.uxcam:uxcam` from Maven Central. EDM writes it into your Gradle templates;
-  if it asks, enable **Custom Main Gradle Template** and **Custom Gradle Settings Template** in
-  *Player Settings > Android > Publishing Settings*.
+- **Android:** `com.uxcam:uxcam` from UXCam's Maven repository, `https://sdk.uxcam.com/android`. EDM writes both into
+  your Gradle templates; if it asks, enable **Custom Main Gradle Template** and **Custom Gradle Settings Template** in
+  *Player Settings > Android > Publishing Settings*. Keep **Copy and Patch settingsTemplate.gradle** on in
+  *Project Settings > External Dependency Manager > Android Resolver*.
 
 > **Already using Google's EDM4U** (`com.google.external-dependency-manager`)? Unity's
 > EDM replaces it and will offer to switch when both are present. See Unity's
@@ -182,6 +183,8 @@ native SDKs (`EnableCrashHandling`).
   *Log Calls in the Editor* to see the calls in the Console.
 - **Android build: `package com.uxcam does not exist`.** EDM hasn't added the dependency to Gradle. Run the
   Android Resolver from *Assets > External Dependency Manager* and check the Gradle templates (see Install).
+- **Android build: `Could not find com.uxcam:uxcam`.** The Gradle build doesn't search UXCam's Maven repository. Check
+  that `settingsTemplate.gradle` lists `https://sdk.uxcam.com/android` (see Install).
 - **iOS build: `'UXCam/UXCam.h' file not found` or undefined `UXCam` symbols.** The Swift package wasn't added
   to the Xcode project. Turn on **Swift Package Manager Integration** in *Project Settings > External Dependency
   Manager > iOS Resolver*, then build the Xcode project again.

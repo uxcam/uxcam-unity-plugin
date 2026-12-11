@@ -4,6 +4,9 @@
     <androidPackage spec="com.uxcam:uxcam:3.14.0" />
     <!-- For @Keep on the Java bridge. -->
     <androidPackage spec="androidx.annotation:annotation:1.2.0" />
+    <repositories>
+      <repository>https://sdk.uxcam.com/android</repository>
+    </repositories>
   </androidPackages>
 
   <remoteSwiftPackage url="https://github.com/uxcam/uxcam-ios.git" version="3.13.1">
