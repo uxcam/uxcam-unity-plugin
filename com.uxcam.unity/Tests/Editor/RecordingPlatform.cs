@@ -27,6 +27,7 @@ namespace UXCamSDK.Tests
         }
 
         internal readonly List<Snapshot> Sent = new List<Snapshot>();
+        internal readonly List<(bool Hide, bool HideGestures)> ScreenOcclusions = new List<(bool, bool)>();
         internal Action<long, bool> Requirement;
         internal int Attaches;
         internal bool Delivers = true;
@@ -87,7 +88,7 @@ namespace UXCamSDK.Tests
         public string UrlForCurrentSession() => null;
         public void PendingUploads(Action<int> onResult) => onResult(0);
         public void DeletePendingUploads() { }
-        public void OccludeSensitiveScreen(bool hide, bool hideGestures) { }
+        public void OccludeSensitiveScreen(bool hide, bool hideGestures) => ScreenOcclusions.Add((hide, hideGestures));
         public void OccludeAllTextFields(bool occlude) { }
         public void ApplyOcclusion(string occlusionJson) { }
         public void RemoveOcclusion(string occlusionJson) { }
