@@ -5,4 +5,3 @@ using UnityEngine.Scripting;
 [assembly: AlwaysLinkAssembly]
 
 [assembly: InternalsVisibleTo("UXCam.Unity.Editor")]
-[assembly: InternalsVisibleTo("UXCam.Unity.Tests.Editor")]
