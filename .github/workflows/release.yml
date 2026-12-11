@@ -1,6 +1,6 @@
 name: Release
 
-# Releases the package.json version when it has a CHANGELOG entry and no tag yet, i.e. when a release PR is merged.
+# Releases the package.json version when a release pull request is merged, which the Release PR workflow opens.
 on:
   push:
     branches: [main]
@@ -10,6 +10,7 @@ on:
 
 permissions:
   contents: write
+  pull-requests: read
 
 concurrency: release
 
@@ -20,6 +21,8 @@ jobs:
       CHANGELOG: com.uxcam.unity/CHANGELOG.md
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # full history and tags, to find the previous release
 
       - name: Find the version to release
         id: version
@@ -40,11 +43,34 @@ jobs:
             echo "Nothing to release: v$version is already released."
             exit 0
           fi
-          grep -qF "PluginVersion = \"$version\"" com.uxcam.unity/Runtime/UXCam.cs ||
-            { echo "UXCam.PluginVersion in Runtime/UXCam.cs doesn't match package.json ($version)." >&2; exit 1; }
 
-          echo "Releasing v$version"
           echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Check that a release pull request was merged
+        if: steps.version.outputs.version != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          branch=""
+          for _ in 1 2 3 4 5; do # GitHub can take a moment to link the commit to its pull request
+            branch="$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" --jq '.[]
+              | select(.merged_at != null and .merge_commit_sha == env.GITHUB_SHA)
+              | select(.head.repo.full_name == env.GITHUB_REPOSITORY) | .head.ref')"
+            if [ -n "$branch" ]; then break; fi
+            sleep 5
+          done
+
+          if [ "$branch" != "release/v$VERSION" ]; then
+            echo "::error::CHANGELOG.md has an entry for $VERSION, but this commit isn't a merge of release/v$VERSION, so it isn't released. Move the entry back under [Unreleased], then run the Release PR workflow."
+            exit 1
+          fi
+
+      - name: Check the release
+        if: steps.version.outputs.version != ''
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: python3 .github/scripts/check_release.py "$VERSION" --summary "$GITHUB_STEP_SUMMARY"
 
       - name: Create the release
         if: steps.version.outputs.version != ''

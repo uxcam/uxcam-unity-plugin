@@ -106,11 +106,8 @@ jobs:
           ' "$CHANGELOG" > "$RUNNER_TEMP/CHANGELOG.md"
           mv "$RUNNER_TEMP/CHANGELOG.md" "$CHANGELOG"
 
-          check() { grep -qF "$2" "$1" || { echo "Could not write the version into $1." >&2; exit 1; }; }
-          check com.uxcam.unity/package.json "\"version\": \"$VERSION\""
-          check com.uxcam.unity/Runtime/UXCam.cs "PluginVersion = \"$VERSION\""
-          check README.md "#v$VERSION"
-          check "$CHANGELOG" "## [$VERSION] - "
+      - name: Check the release
+        run: python3 .github/scripts/check_release.py "$VERSION" --summary "$RUNNER_TEMP/release-summary.md"
 
       - name: Push the release branch
         run: |
@@ -125,13 +122,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           {
-            echo "Merging this pull request releases **v$VERSION**: it tags the merge commit and creates the GitHub release"
-            echo "from the \`CHANGELOG.md\` entry below."
+            echo "Merging this pull request publishes **v$VERSION**: it tags the merge commit and creates the GitHub release"
+            echo "from the release notes below. Closing it publishes nothing."
+            echo
+            echo "## Check before you merge"
+            echo
+            cat "$RUNNER_TEMP/release-summary.md"
             echo
             echo "To reword the notes, edit \`com.uxcam.unity/CHANGELOG.md\` on this branch. Running *Release PR* again"
             echo "rebuilds this branch from \`main\` and replaces those edits."
             echo
-            echo "---"
+            echo "## Release notes"
             echo
             cat "$RUNNER_TEMP/release-notes.md"
           } > "$RUNNER_TEMP/pr-body.md"
