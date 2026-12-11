@@ -80,3 +80,31 @@ jobs:
         run: |
           gh release create "v$VERSION" --target "$GITHUB_SHA" --title "v$VERSION" --notes-file "$RUNNER_TEMP/release-notes.md"
           git push origin --delete "release/v$VERSION" 2> /dev/null || true
+
+      - name: Notify Slack
+        if: steps.version.outputs.version != ''
+        continue-on-error: true # the release is already out
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          VERSION: ${{ steps.version.outputs.version }}
+          RELEASE_URL: https://github.com/${{ github.repository }}/releases/tag/v${{ steps.version.outputs.version }}
+        run: |
+          if [ -z "$SLACK_WEBHOOK_URL" ]; then
+            echo "::warning::Slack was not notified: the SLACK_WEBHOOK_URL secret is not set."
+            exit 0
+          fi
+
+          # Slack needs &, < and > escaped, and allows 3000 characters in a block.
+          jq -n --arg version "v$VERSION" --arg url "$RELEASE_URL" --rawfile notes "$RUNNER_TEMP/release-notes.md" '
+            ($notes | gsub("&"; "&amp;") | gsub("<"; "&lt;") | gsub(">"; "&gt;") | .[0:2800]) as $changelog
+            | def block(text): {type: "section", text: {type: "mrkdwn", text: text}};
+            {
+              text: ":rocket: UXCam Unity Plugin \($version) released :rocket:",
+              blocks: [
+                block("<!here> UXCam Unity Plugin *\($version)* has been released. :rocket:"),
+                block("*CHANGELOG:*\n\($changelog)"),
+                block("<\($url)|View release notes>")
+              ]
+            }' > "$RUNNER_TEMP/slack.json"
+          curl --fail-with-body --silent --show-error --retry 3 -H 'Content-Type: application/json' \
+            --data-binary @"$RUNNER_TEMP/slack.json" "$SLACK_WEBHOOK_URL"

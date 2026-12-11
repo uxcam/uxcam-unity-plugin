@@ -9,6 +9,8 @@
     "url": "https://uxcam.com"
   },
   "documentationUrl": "https://github.com/uxcam/uxcam-unity-plugin#readme",
+  "changelogUrl": "https://github.com/uxcam/uxcam-unity-plugin/blob/main/com.uxcam.unity/CHANGELOG.md",
+  "licensesUrl": "https://github.com/uxcam/uxcam-unity-plugin/blob/main/LICENSE",
   "license": "BSD-3-Clause",
   "keywords": [
     "uxcam",
