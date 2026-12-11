@@ -9,7 +9,7 @@ hiding sensitive Unity UI in recordings, and Project Settings integration.
 | | Minimum |
 |---|---|
 | Unity | 2022.3 LTS or later |
-| iOS | 12.0 (or Unity's own minimum for your editor version, whichever is higher) |
+| iOS | 15.0 (or Unity's own minimum for your editor version, whichever is higher). Unity 2022.3 defaults lower, so raise **Target minimum iOS Version** in *Player Settings > iOS* |
 | Android | API 21 (or Unity's own minimum for your editor version, whichever is higher) |
 | Dependencies | Unity's External Dependency Manager (`com.unity.external-dependency-manager` 2.1+), installed automatically |
 

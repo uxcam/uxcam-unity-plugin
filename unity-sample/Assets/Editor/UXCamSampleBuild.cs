@@ -42,6 +42,9 @@ namespace UXCamSample.Editor
         {
             CreateSampleScene();
 
+            // The UXCam iOS SDK needs iOS 15.0, and Unity 2022.3 defaults lower.
+            if (target == BuildTarget.iOS) PlayerSettings.iOS.targetOSVersionString = "15.0";
+
             var group = BuildPipeline.GetBuildTargetGroup(target);
             PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.FromBuildTargetGroup(group), BundleId);
             PlayerSettings.companyName = "UXCam";
