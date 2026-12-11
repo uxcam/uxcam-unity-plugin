@@ -240,7 +240,9 @@ namespace UXCamSDK
         /// </summary>
         /// <param name="hide"><c>true</c> to hide the screen.</param>
         /// <param name="hideGestures"><c>true</c> to also stop recording touches while hidden.</param>
-        public static void OccludeSensitiveScreen(bool hide, bool hideGestures = true) => Platform.OccludeSensitiveScreen(hide, hideGestures);
+        public static void OccludeSensitiveScreen(bool hide, bool hideGestures = true) =>
+            // The iOS SDK hides gestures for as long as it was last told to, even on a screen it no longer hides.
+            Platform.OccludeSensitiveScreen(hide, hide && hideGestures);
 
         /// <summary>
         /// Hides every text field: Unity UI <c>InputField</c> and <c>TMP_InputField</c>, and native text fields such
