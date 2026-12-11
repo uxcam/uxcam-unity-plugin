@@ -2,11 +2,17 @@
 #import <UIKit/UIKit.h>
 #import <UXCam/UXCam.h>
 #import <UXCam/UXCamPlugin.h>
+#import <UXCam/_UXCamHostGateway.h>
 
 typedef void (*UXCamUnityVerificationCallback)(int requestId, int verified);
+typedef void (*UXCamUnityHostRequirementCallback)(int64_t revision, int textInputRequired);
 
-// Rect occlusion pushed from Unity is stored under this identity, so each push replaces the previous set.
-static NSString *const kUXCamUnityRectIdentity = @"unity";
+// HostGroupState in the plugin's C#.
+typedef NS_ENUM(int, UXCamUnityGroupState) {
+    UXCamUnityGroupOmitted = 0,
+    UXCamUnityGroupComplete = 1,
+    UXCamUnityGroupUnknown = 2,
+};
 
 static NSString *UXCamUnityString(const char *value)
 {
@@ -135,6 +141,91 @@ static UIView *UXCamUnityRenderView(void)
     return window.rootViewController.view ?: window;
 }
 
+static NSString *const kUXCamUnityPrivacyStream = @"privacy.regions";
+
+static UXCamUnityHostRequirementCallback sUXCamUnityHostCallback;
+// The SDK lets go of a view that is gone, and so does this.
+static __weak UIView *sUXCamUnityHostSurface;
+static NSString *sUXCamUnityHost;
+// The size of that view the last snapshot was measured for.
+static CGSize sUXCamUnityHostSize;
+static int64_t sUXCamUnityFrameId;
+static BOOL sUXCamUnityLoggedRefusal;
+
+static void UXCamUnityNoteRequirement(NSDictionary *requirement)
+{
+    id revision = requirement[@"revision"];
+    id policies = requirement[@"requiredPolicies"];
+    if (![revision isKindOfClass:[NSNumber class]] || sUXCamUnityHostCallback == NULL) return;
+    BOOL textInput = [policies isKindOfClass:[NSArray class]] && [policies containsObject:@"textInput"];
+    sUXCamUnityHostCallback([revision longLongValue], textInput ? 1 : 0);
+}
+
+// Attaches nothing while Unity has no view yet, or when the SDK refuses the one it has.
+static void UXCamUnityAttachHostSurface(void)
+{
+    UIView *view = UXCamUnityRenderView();
+    if (view == nil) return;
+
+    if (sUXCamUnityHost == nil) {
+        sUXCamUnityHost = [NSString stringWithFormat:@"{\"protocolVersion\":1,\"providerId\":\"unity-%@\",\"captureFrame\":false}",
+                           NSUUID.UUID.UUIDString];
+    }
+    NSString *reply = [_UXCamHostGateway attachHost:sUXCamUnityHost surface:view listener:^(NSString *command, NSString *jsonArgs) {
+        BOOL ended = [command isEqualToString:@"host.ended"];
+        if (!ended && ![command isEqualToString:@"host.requirements"]) return;
+        // Unity owes the revision of an end an answer too, which attaches once there is another view.
+        UXCamUnityNoteRequirement(UXCamUnityDictionary(jsonArgs.UTF8String));
+        if (ended && sUXCamUnityHostSurface == nil) UXCamUnityAttachHostSurface();
+    }];
+
+    NSDictionary *attached = UXCamUnityDictionary(reply.UTF8String);
+    if (![attached[@"revision"] isKindOfClass:[NSNumber class]]) {
+        if (!sUXCamUnityLoggedRefusal) {
+            sUXCamUnityLoggedRefusal = YES;
+            NSLog(@"[UXCam Unity] The UXCam host gateway refused Unity's view, so nothing Unity hides reaches UXCam: %@", reply);
+        }
+        return;
+    }
+    sUXCamUnityHostSurface = view;
+    UXCamUnityNoteRequirement(attached);
+}
+
+// Out of its window the view may only be covered by a native screen, so it stays Unity's until there is another one.
+static BOOL UXCamUnityNeedsAttach(void)
+{
+    UIView *surface = sUXCamUnityHostSurface;
+    if (surface == nil) return YES;
+    if (surface.window != nil) return NO;
+    UIView *current = UXCamUnityRenderView();
+    return current != nil && current != surface;
+}
+
+// Adds the group's regions in points of Unity's view, or nothing for a group the SDK did not ask for. A rect that
+// can't be placed leaves the whole group unknown.
+static void UXCamUnityAddGroup(NSMutableArray *privacy, NSString *policy, int state, const float *rects, int count, CGSize size)
+{
+    if (state == UXCamUnityGroupOmitted) return;
+
+    NSDictionary *unknown = @{@"policy": policy, @"state": @"unknown"};
+    if (state != UXCamUnityGroupComplete) {
+        [privacy addObject:unknown];
+        return;
+    }
+
+    NSMutableArray *regions = [NSMutableArray arrayWithCapacity:(NSUInteger)MAX(count, 0)];
+    for (int i = 0; i < count; i++) {
+        const float *r = rects + i * 4;
+        double x = r[0] * size.width, y = r[1] * size.height, width = r[2] * size.width, height = r[3] * size.height;
+        if (!isfinite(x) || !isfinite(y) || !isfinite(width) || !isfinite(height)) {
+            [privacy addObject:unknown];
+            return;
+        }
+        if (width > 0 && height > 0) [regions addObject:@{@"rect": @[@(x), @(y), @(width), @(height)]}];
+    }
+    [privacy addObject:@{@"policy": policy, @"state": @"complete", @"regions": regions}];
+}
+
 extern "C" {
 
 void _UXCam_StartWithConfiguration(const char *configJson, const char *pluginType, const char *pluginVersion,
@@ -257,27 +348,42 @@ void _UXCam_RemoveOcclusion(const char *occlusionJson)
     [UXCam removeOcclusionOfType:(UXOcclusionType)[json[@"type"] integerValue]];
 }
 
-void _UXCam_SetOcclusionRects(const float *rects, int count)
+void _UXCam_AttachHost(UXCamUnityHostRequirementCallback callback)
 {
-    NSMutableArray<NSArray<NSNumber *> *> *list = [NSMutableArray arrayWithCapacity:(NSUInteger)MAX(count, 1)];
-    UIView *view = count > 0 ? UXCamUnityRenderView() : nil;
-    if (view != nil) {
-        CGRect bounds = view.bounds;
-        for (int i = 0; i < count; i++) {
-            const float *r = rects + i * 4;
-            CGRect local = CGRectMake(bounds.origin.x + r[0] * bounds.size.width,
-                                      bounds.origin.y + r[1] * bounds.size.height,
-                                      r[2] * bounds.size.width,
-                                      r[3] * bounds.size.height);
-            // UXCam expects window coordinates in points.
-            CGRect inWindow = [view convertRect:local toView:nil];
-            [list addObject:@[@(inWindow.origin.x), @(inWindow.origin.y), @(inWindow.size.width), @(inWindow.size.height)]];
-        }
+    sUXCamUnityHostCallback = callback;
+    // Whether or not Unity has its view yet: without one, the next snapshot attaches the view it has by then.
+    UXCamUnityAttachHostSurface();
+}
+
+// Unity only sends a snapshot again when its rects change, and this is what else makes the last one wrong.
+bool _UXCam_HostViewChanged(void)
+{
+    return UXCamUnityNeedsAttach() || !CGSizeEqualToSize(sUXCamUnityHostSurface.bounds.size, sUXCamUnityHostSize);
+}
+
+// false when nothing could be placed for the SDK, so that Unity sends the snapshot again.
+bool _UXCam_SendHostSnapshot(int64_t revision, int alwaysState, const float *always, int alwaysCount,
+                             int textInputState, const float *textInput, int textInputCount)
+{
+    if (UXCamUnityNeedsAttach()) {
+        // An attachment has a revision of its own, which Unity answers once it has heard of it.
+        UXCamUnityAttachHostSurface();
+        return false;
     }
 
-    // The SDK ignores an empty array; a single zero-size rect clears this identity instead.
-    if (list.count == 0) [list addObject:@[@0, @0, @0, @0]];
-    [UXCam occludeRectsOnNextFrame:list withIdentity:kUXCamUnityRectIdentity];
+    CGSize size = sUXCamUnityHostSurface.bounds.size;
+    sUXCamUnityHostSize = size;
+    NSData *values = nil;
+    if (size.width >= 1 && size.height >= 1) {
+        NSMutableArray *privacy = [NSMutableArray arrayWithCapacity:2];
+        UXCamUnityAddGroup(privacy, @"always", alwaysState, always, alwaysCount, size);
+        UXCamUnityAddGroup(privacy, @"textInput", textInputState, textInput, textInputCount, size);
+        values = [NSJSONSerialization dataWithJSONObject:@{@"referenceWidth": @(size.width), @"referenceHeight": @(size.height), @"privacy": privacy}
+                                                 options:0 error:nil];
+    }
+    // Without values the SDK holds its frames back, as no rect can be placed in a view that has no size.
+    [_UXCamHostGateway send:kUXCamUnityPrivacyStream token:revision frameId:++sUXCamUnityFrameId values:values];
+    return values != nil;
 }
 
 }

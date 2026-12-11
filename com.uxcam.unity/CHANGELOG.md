@@ -14,6 +14,8 @@ First release of the UPM-based UXCam Unity plugin, replacing the earlier copy-in
 - Automatic screen tagging from the active Unity scene.
 - `UXCam Occlude` component and `UXCam.SetOcclusionRects` to hide parts of the Unity-rendered screen, with a
   Game view preview in Play Mode.
+- `UXCam.OccludeAllTextFields` and `UXCamOccludeAllTextFields` also hide Unity UI `InputField` and `TMP_InputField`,
+  which the native SDKs can't see because Unity draws them into its own surface.
 - Optional reporting of unhandled C# exceptions as UXCam exception events.
 - Native dependencies resolved by Unity's External Dependency Manager: iOS `uxcam-ios` 3.13.1 (Swift Package
   Manager, iOS 15.0 or later) and Android `com.uxcam:uxcam:3.14.0`.

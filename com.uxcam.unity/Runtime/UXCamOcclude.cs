@@ -20,11 +20,14 @@ namespace UXCamSDK
         [SerializeField] Camera m_Camera;
 
         [Tooltip("Extra margin, in screen pixels, added around the rectangle so fast-moving content stays covered.")]
-        [SerializeField, Min(0f)] float m_Padding = 8f;
+        [SerializeField, Min(0f)] float m_Padding = DefaultPadding;
+
+        internal const float DefaultPadding = 8f;
 
         RectTransform m_RectTransform;
         Renderer m_Renderer;
         Canvas m_RootCanvas;
+        bool m_WarnedNoCamera;
 
         static readonly Vector3[] s_Corners = new Vector3[8];
 
@@ -63,32 +66,40 @@ namespace UXCamSDK
             m_RootCanvas = null;
         }
 
-        internal bool TryGetScreenRect(out Rect screenRect)
+        internal ScreenPlacement Locate(out Rect screenRect)
         {
-            screenRect = default;
-            bool found = m_RectTransform != null ? TryGetUIRect(out screenRect) : TryGetRendererRect(out screenRect);
-            if (!found) return false;
-
-            screenRect.xMin -= m_Padding;
-            screenRect.yMin -= m_Padding;
-            screenRect.xMax += m_Padding;
-            screenRect.yMax += m_Padding;
-            return true;
+            var placement = m_RectTransform != null ? LocateUI(out screenRect) : LocateRenderer(out screenRect);
+            if (placement == ScreenPlacement.Located)
+            {
+                Inflate(ref screenRect, m_Padding);
+            }
+            else if (placement == ScreenPlacement.Unknown && !m_WarnedNoCamera)
+            {
+                m_WarnedNoCamera = true;
+                Debug.LogWarning($"[UXCam] UXCam Occlude on '{name}' has no camera to project it through, so UXCam can't tell where it is and hides the whole screen while it is drawn. Assign its Camera.", this);
+            }
+            return placement;
         }
 
-        bool TryGetUIRect(out Rect screenRect)
+        ScreenPlacement LocateUI(out Rect screenRect)
         {
-            screenRect = default;
             if (m_RootCanvas == null)
             {
                 var canvas = GetComponentInParent<Canvas>();
                 m_RootCanvas = canvas != null ? canvas.rootCanvas : null;
             }
 
-            if (m_RootCanvas == null || !m_RootCanvas.isActiveAndEnabled) return false;
+            return LocateUI(m_RectTransform, m_RootCanvas, m_Camera, out screenRect);
+        }
+
+        // Shared with text field occlusion, which projects UI elements that have no UXCam Occlude component.
+        internal static ScreenPlacement LocateUI(RectTransform rectTransform, Canvas rootCanvas, Camera cameraOverride, out Rect screenRect)
+        {
+            screenRect = default;
+            if (rootCanvas == null || !rootCanvas.isActiveAndEnabled) return ScreenPlacement.NotDrawn;
 
             Camera cam;
-            switch (m_RootCanvas.renderMode)
+            switch (rootCanvas.renderMode)
             {
                 case RenderMode.ScreenSpaceOverlay:
                     // World corners of an overlay canvas are already screen pixels.
@@ -96,25 +107,38 @@ namespace UXCamSDK
                     break;
                 case RenderMode.ScreenSpaceCamera:
                     // Without a camera, Unity renders a Screen Space - Camera canvas as an overlay.
-                    cam = m_Camera != null ? m_Camera : m_RootCanvas.worldCamera;
+                    cam = cameraOverride != null ? cameraOverride : rootCanvas.worldCamera;
                     break;
                 default:
-                    cam = m_Camera != null ? m_Camera : (m_RootCanvas.worldCamera != null ? m_RootCanvas.worldCamera : Camera.main);
-                    if (cam == null) return false;
+                    cam = cameraOverride != null ? cameraOverride : (rootCanvas.worldCamera != null ? rootCanvas.worldCamera : Camera.main);
+                    // Any camera that can see a world space canvas draws it, tagged or not, but only these can be
+                    // projected through.
+                    if (cam == null) return ScreenPlacement.Unknown;
                     break;
             }
 
-            m_RectTransform.GetWorldCorners(s_Corners);
-            return TryProject(cam, 4, m_RootCanvas.renderMode == RenderMode.WorldSpace, out screenRect);
+            rectTransform.GetWorldCorners(s_Corners);
+            return TryProject(cam, 4, rootCanvas.renderMode == RenderMode.WorldSpace, out screenRect)
+                ? ScreenPlacement.Located
+                : ScreenPlacement.NotDrawn;
         }
 
-        bool TryGetRendererRect(out Rect screenRect)
+        internal static void Inflate(ref Rect rect, float padding)
+        {
+            rect.xMin -= padding;
+            rect.yMin -= padding;
+            rect.xMax += padding;
+            rect.yMax += padding;
+        }
+
+        ScreenPlacement LocateRenderer(out Rect screenRect)
         {
             screenRect = default;
-            if (m_Renderer == null || !m_Renderer.enabled || !m_Renderer.isVisible) return false;
+            if (m_Renderer == null || !m_Renderer.enabled || !m_Renderer.isVisible) return ScreenPlacement.NotDrawn;
 
             var cam = m_Camera != null ? m_Camera : Camera.main;
-            if (cam == null) return false;
+            // It is visible, so a camera draws it, but not one that it can be projected through.
+            if (cam == null) return ScreenPlacement.Unknown;
 
             var b = m_Renderer.bounds;
             Vector3 min = b.min, max = b.max;
@@ -126,7 +150,7 @@ namespace UXCamSDK
             s_Corners[5] = new Vector3(max.x, min.y, max.z);
             s_Corners[6] = new Vector3(max.x, max.y, min.z);
             s_Corners[7] = new Vector3(max.x, max.y, max.z);
-            return TryProject(cam, 8, true, out screenRect);
+            return TryProject(cam, 8, true, out screenRect) ? ScreenPlacement.Located : ScreenPlacement.NotDrawn;
         }
 
         static bool TryProject(Camera cam, int cornerCount, bool cullBehindCamera, out Rect screenRect)

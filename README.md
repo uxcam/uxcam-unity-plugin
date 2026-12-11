@@ -116,9 +116,11 @@ Native SDKs can hide native views, but everything Unity draws is one surface. Us
 **Hide part of the screen: the `UXCam Occlude` component.** Add *UXCam > UXCam Occlude* to any UI element
 (for example a password `InputField` or a `TMP_InputField`) or to a 3D/2D object with a `Renderer`. While the
 component is enabled, the plugin computes the object's screen rectangle at the end of every frame and the native SDK
-paints over it in the recording. `Padding` adds a margin for fast-moving content. If a 3D object is partly behind
-the camera, the whole screen is hidden for that frame, to fail safe. In Play Mode, hidden areas are outlined in red
-in the Game view.
+paints over it in the recording. `Padding` adds a margin for fast-moving content. The whole screen is hidden instead,
+to fail safe, while the plugin can't tell where the object is: a 3D object partly behind the camera, or an object
+drawn by a camera the component doesn't know about. The component projects through its `Camera`, or else the
+canvas camera for UI and `Camera.main` for everything else, so set `Camera` when the object is drawn by another one.
+In Play Mode, hidden areas are outlined in red in the Game view.
 
 ```csharp
 passwordField.gameObject.AddComponent<UXCamOcclude>();
@@ -148,8 +150,11 @@ configuration.Occlusions.Add(blur);
 // At runtime: UXCam.ApplyOcclusion(blur) / UXCam.RemoveOcclusion(blur)
 ```
 
-**Native text fields.** On iOS and Android, `TouchScreenKeyboard` shows a native input box above the keyboard.
-Hide it with `UXCam.OccludeAllTextFields(true)` or a `UXCamOccludeAllTextFields` occlusion.
+**Text fields.** `UXCam.OccludeAllTextFields(true)` or a `UXCamOccludeAllTextFields` occlusion hides every Unity UI
+`InputField` and `TMP_InputField`, and the native input box iOS and Android show above the keyboard for
+`TouchScreenKeyboard`. So does a text field rule set on the UXCam dashboard. The Game view preview doesn't outline
+these fields. Text fields drawn with UI Toolkit or `OnGUI` aren't found: hide those with `UXCam.SetOcclusionRects`.
+A field whose component is disabled isn't found either: add `UXCam Occlude` to it.
 
 ## Consent
 

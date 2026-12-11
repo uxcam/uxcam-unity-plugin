@@ -4,6 +4,8 @@ namespace UXCamSDK.Internal
 {
     internal sealed class UXCamPlatformNoop : IUXCamPlatform
     {
+        static readonly float[] s_WholeSurface = { 0f, 0f, 1f, 1f };
+
         bool m_OptedIn = true;
         bool m_VideoOptedIn = true;
 
@@ -48,8 +50,17 @@ namespace UXCamSDK.Internal
         public void OccludeAllTextFields(bool occlude) => Log($"OccludeAllTextFields({occlude})");
         public void ApplyOcclusion(string occlusionJson) => Log($"ApplyOcclusion({occlusionJson})");
         public void RemoveOcclusion(string occlusionJson) => Log($"RemoveOcclusion({occlusionJson})");
+        public void AttachHost(Action<long, bool> onRequirement) { }
+
         // Not logged: rects change every frame. UXCamRuntime draws them in the Game view instead.
-        public void SetOcclusionRects(float[] normalizedRects) => LastOcclusionRects = normalizedRects;
+        public bool SendHostSnapshot(long revision, HostGroupState alwaysState, float[] always,
+            HostGroupState textInputState, float[] textInput)
+        {
+            LastOcclusionRects = alwaysState == HostGroupState.Unknown ? s_WholeSurface : always;
+            return true;
+        }
+
+        public bool HostViewChanged() => false;
 
         internal float[] LastOcclusionRects { get; private set; } = new float[0];
 

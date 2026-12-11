@@ -52,6 +52,8 @@ namespace UXCamSDK
 
             Configuration = configuration;
             UXCamRuntime.EnsureCreated();
+            // Before the start, so that the SDK records no frame of Unity's that it has not been told about.
+            HostGateway.Attach(Platform);
 
             if (configuration.CaptureUnhandledExceptions)
                 UXCamExceptionReporter.Enable();
@@ -241,12 +243,16 @@ namespace UXCamSDK
         public static void OccludeSensitiveScreen(bool hide, bool hideGestures = true) => Platform.OccludeSensitiveScreen(hide, hideGestures);
 
         /// <summary>
-        /// Hides native text fields, such as the input box iOS and Android show over the keyboard for
-        /// <see cref="TouchScreenKeyboard"/>. Unity UI text is not native; use <see cref="UXCamOcclude"/> for it.
+        /// Hides every text field: Unity UI <c>InputField</c> and <c>TMP_InputField</c>, and native text fields such
+        /// as the input box iOS and Android show over the keyboard for <see cref="TouchScreenKeyboard"/>.
         /// </summary>
-        public static void OccludeAllTextFields(bool occlude) => Platform.OccludeAllTextFields(occlude);
+        public static void OccludeAllTextFields(bool occlude)
+        {
+            if (occlude) UXCamRuntime.EnsureCreated();
+            Platform.OccludeAllTextFields(occlude);
+        }
 
-        /// <summary>Applies a blur or overlay occlusion at runtime.</summary>
+        /// <summary>Applies a blur, overlay or text field occlusion at runtime.</summary>
         /// <remarks>
         /// On iOS, <see cref="UXCamOcclusion.ExcludeMentionedScreens"/> is only honoured when the occlusion is passed in
         /// <see cref="UXCamConfiguration.Occlusions"/>; at runtime the occlusion applies to <see cref="UXCamOcclusion.Screens"/>.
@@ -254,6 +260,7 @@ namespace UXCamSDK
         public static void ApplyOcclusion(UXCamOcclusion occlusion)
         {
             if (occlusion == null) throw new ArgumentNullException(nameof(occlusion));
+            if (occlusion is UXCamOccludeAllTextFields) UXCamRuntime.EnsureCreated();
             Platform.ApplyOcclusion(MiniJson.Serialize(occlusion.ToDictionary()));
         }
 
