@@ -34,6 +34,21 @@ namespace UXCamSDK.Internal
             }
         }
 
+        sealed class HostRequirementCallback : AndroidJavaProxy
+        {
+            readonly Action<long, bool> m_OnRequirement;
+
+            internal HostRequirementCallback(Action<long, bool> onRequirement)
+                : base(BridgeClass + "$HostRequirementCallback")
+            {
+                m_OnRequirement = onRequirement;
+            }
+
+            // Called from Java by name.
+            [Preserve]
+            void onRequirement(long revision, bool textInputRequired) => m_OnRequirement?.Invoke(revision, textInputRequired);
+        }
+
         sealed class PendingUploadsCallback : AndroidJavaProxy
         {
             readonly Action<int> m_OnResult;
@@ -101,7 +116,16 @@ namespace UXCamSDK.Internal
         public void OccludeAllTextFields(bool occlude) => m_Bridge.CallStatic("occludeAllTextFields", occlude);
         public void ApplyOcclusion(string occlusionJson) => m_Bridge.CallStatic("applyOcclusion", occlusionJson);
         public void RemoveOcclusion(string occlusionJson) => m_Bridge.CallStatic("removeOcclusion", occlusionJson);
-        public void SetOcclusionRects(float[] normalizedRects) => m_Bridge.CallStatic("setOcclusionRects", normalizedRects);
+
+        public void AttachHost(Action<long, bool> onRequirement) =>
+            m_Bridge.CallStatic("attachHost", new HostRequirementCallback(onRequirement));
+
+        public bool SendHostSnapshot(long revision, HostGroupState alwaysState, float[] always,
+            HostGroupState textInputState, float[] textInput) =>
+            m_Bridge.CallStatic<bool>("sendHostSnapshot", revision, (int)alwaysState, always, (int)textInputState, textInput);
+
+        // The bridge watches the view on the UI thread and sends the last snapshot again itself.
+        public bool HostViewChanged() => false;
     }
 }
 #endif

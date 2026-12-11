@@ -39,8 +39,29 @@ namespace UXCamSDK.Internal
         void ApplyOcclusion(string occlusionJson);
         void RemoveOcclusion(string occlusionJson);
 
-        // x, y, width, height quadruples, normalised to the Unity surface with the origin top-left. Empty clears all.
-        void SetOcclusionRects(float[] normalizedRects);
+        // Makes Unity the native SDK's host, which then reports each revision a host snapshot has to answer and
+        // whether that revision wants text fields too.
+        void AttachHost(Action<long, bool> onRequirement);
+
+        // Everything Unity hides, as the answer to one revision. Rects are x, y, width, height quadruples, normalised
+        // to the Unity surface with the origin top-left, and are only read from a Complete group. False when it could
+        // not be handed to the SDK, so that it is sent again.
+        bool SendHostSnapshot(long revision, HostGroupState alwaysState, float[] always,
+            HostGroupState textInputState, float[] textInput);
+
+        // True when the last snapshot no longer fits the native view, so that it is sent again even if nothing moved.
+        bool HostViewChanged();
+    }
+
+    // The values cross into the native bridges.
+    internal enum HostGroupState
+    {
+        // The SDK did not ask for this group.
+        Omitted = 0,
+        // These are all of the group's rects.
+        Complete = 1,
+        // The plugin can't say where the group's content is, so the SDK must not record the frame as it is.
+        Unknown = 2,
     }
 
     internal static class UXCamPlatformFactory

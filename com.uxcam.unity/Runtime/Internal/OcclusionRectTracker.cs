@@ -1,17 +1,30 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 
 namespace UXCamSDK.Internal
 {
+    internal enum ScreenPlacement
+    {
+        // Nothing of it is on screen, so there is nothing to hide.
+        NotDrawn,
+        Located,
+        // It is drawn, but nothing can say where.
+        Unknown,
+    }
+
+    // Collects everything Unity hides once per frame, for the host gateway to send to the native SDK.
     internal static class OcclusionRectTracker
     {
-        // Rects are compared at this precision so that sub-pixel jitter doesn't cause a native call every frame.
-        const float Quantum = 1f / 4096f;
-
         static readonly List<UXCamOcclude> s_Components = new List<UXCamOcclude>();
         static readonly Dictionary<string, Rect[]> s_ManualRects = new Dictionary<string, Rect[]>();
-        static readonly List<float> s_Current = new List<float>(64);
-        static float[] s_LastSent = new float[0];
+        static readonly List<Rect> s_AppRects = new List<Rect>();
+        static readonly List<Rect> s_TextFieldRects = new List<Rect>();
+        // Kept, as a method group would allocate a delegate every frame.
+        static readonly Func<List<Rect>, bool> s_LocateAppRects = LocateAppRects;
+        static readonly Func<List<Rect>, bool> s_LocateTextFields = TextFieldOcclusion.CollectScreenRects;
+        static bool s_LoggedFlushFailure;
+        static bool s_LoggedLocateFailure;
 
         internal static void Register(UXCamOcclude component)
         {
@@ -31,11 +44,63 @@ namespace UXCamSDK.Internal
                 s_ManualRects[id] = new List<Rect>(rects).ToArray();
         }
 
-        internal static void Flush(IUXCamPlatform platform, float screenWidth, float screenHeight)
+        internal static void Flush(IUXCamPlatform platform, float screenWidth, float screenHeight) =>
+            Flush(platform, screenWidth, screenHeight, s_LocateTextFields);
+
+        internal static void Flush(IUXCamPlatform platform, float screenWidth, float screenHeight,
+            Func<List<Rect>, bool> locateTextFields)
         {
             if (screenWidth <= 0f || screenHeight <= 0f) return;
 
-            s_Current.Clear();
+            // Already attached, unless native code started UXCam instead of UXCam.StartWithConfiguration.
+            HostGateway.Attach(platform);
+
+            bool appLocated = Locate(s_AppRects, s_LocateAppRects, "what UXCam Occlude hides");
+            bool fieldsLocated = HostGateway.TextInputRequired && Locate(s_TextFieldRects, locateTextFields, "text fields");
+            HostGateway.Send(platform, screenWidth, screenHeight,
+                appLocated ? s_AppRects : null, fieldsLocated ? s_TextFieldRects : null);
+        }
+
+        // Called every frame from a coroutine, which an exception would end, and every later flush with it.
+        internal static void FlushOrLoseTrack(IUXCamPlatform platform, float screenWidth, float screenHeight)
+        {
+            try
+            {
+                Flush(platform, screenWidth, screenHeight);
+            }
+            catch (Exception e)
+            {
+                if (!s_LoggedFlushFailure)
+                {
+                    s_LoggedFlushFailure = true;
+                    UXCamLog.Error("Could not update occlusion rects: " + e);
+                }
+                HostGateway.LoseTrack(platform);
+            }
+        }
+
+        // False when something that is drawn can't be located, which includes a finder that throws.
+        static bool Locate(List<Rect> rects, Func<List<Rect>, bool> locate, string what)
+        {
+            rects.Clear();
+            try
+            {
+                return locate(rects);
+            }
+            catch (Exception e)
+            {
+                if (!s_LoggedLocateFailure)
+                {
+                    s_LoggedLocateFailure = true;
+                    UXCamLog.Error($"Could not locate {what}, so the screen stays hidden in the recording: {e.Message}");
+                }
+                return false;
+            }
+        }
+
+        static bool LocateAppRects(List<Rect> rects)
+        {
+            bool located = true;
             for (int i = s_Components.Count - 1; i >= 0; i--)
             {
                 var component = s_Components[i];
@@ -45,65 +110,23 @@ namespace UXCamSDK.Internal
                     continue;
                 }
 
-                if (component.TryGetScreenRect(out var rect))
-                    AddNormalized(rect, screenWidth, screenHeight);
+                var placement = component.Locate(out var rect);
+                if (placement == ScreenPlacement.Located) rects.Add(rect);
+                else if (placement == ScreenPlacement.Unknown) located = false;
             }
 
-            foreach (var rects in s_ManualRects.Values)
-            {
-                foreach (var rect in rects)
-                    AddNormalized(rect, screenWidth, screenHeight);
-            }
-
-            if (SameAsLastSent()) return;
-
-            s_LastSent = s_Current.ToArray();
-            platform.SetOcclusionRects(s_LastSent);
-        }
-
-        internal static bool TryNormalize(Rect rect, float screenWidth, float screenHeight, out Rect normalized)
-        {
-            float xMin = Mathf.Clamp01(rect.xMin / screenWidth);
-            float xMax = Mathf.Clamp01(rect.xMax / screenWidth);
-            float yTop = Mathf.Clamp01(1f - rect.yMax / screenHeight);
-            float yBottom = Mathf.Clamp01(1f - rect.yMin / screenHeight);
-
-            xMin = Quantize(xMin);
-            yTop = Quantize(yTop);
-            xMax = Quantize(xMax);
-            yBottom = Quantize(yBottom);
-
-            normalized = Rect.MinMaxRect(xMin, yTop, xMax, yBottom);
-            return normalized.width > 0f && normalized.height > 0f;
-        }
-
-        static void AddNormalized(Rect rect, float screenWidth, float screenHeight)
-        {
-            if (!TryNormalize(rect, screenWidth, screenHeight, out var n)) return;
-            s_Current.Add(n.x);
-            s_Current.Add(n.y);
-            s_Current.Add(n.width);
-            s_Current.Add(n.height);
-        }
-
-        static float Quantize(float value) => Mathf.Round(value / Quantum) * Quantum;
-
-        static bool SameAsLastSent()
-        {
-            if (s_Current.Count != s_LastSent.Length) return false;
-            for (int i = 0; i < s_LastSent.Length; i++)
-            {
-                if (!Mathf.Approximately(s_Current[i], s_LastSent[i])) return false;
-            }
-            return true;
+            foreach (var manual in s_ManualRects.Values) rects.AddRange(manual);
+            return located;
         }
 
         internal static void Reset()
         {
             s_Components.Clear();
             s_ManualRects.Clear();
-            s_Current.Clear();
-            s_LastSent = new float[0];
+            s_AppRects.Clear();
+            s_TextFieldRects.Clear();
+            s_LoggedFlushFailure = false;
+            s_LoggedLocateFailure = false;
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]

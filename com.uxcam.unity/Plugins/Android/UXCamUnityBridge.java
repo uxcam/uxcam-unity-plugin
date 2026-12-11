@@ -1,23 +1,26 @@
 package com.uxcam.unity;
 
 import android.app.Activity;
-import android.graphics.Rect;
+import android.app.Application;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
+import android.view.SurfaceView;
 import android.view.View;
+import android.view.ViewGroup;
 
 import androidx.annotation.Keep;
 
+import com.unity3d.player.UnityPlayer;
 import com.uxcam.OnVerificationListener;
 import com.uxcam.UXCam;
+import com.uxcam.UXCamHostGateway;
 import com.uxcam.datamodel.UXConfig;
 import com.uxcam.screenshot.model.UXCamBlur;
 import com.uxcam.screenshot.model.UXCamOccludeAllTextFields;
 import com.uxcam.screenshot.model.UXCamOcclusion;
 import com.uxcam.screenshot.model.UXCamOverlay;
-import com.uxcam.screenshot.screenshotTaker.OcclusionReadyCallback;
-import com.uxcam.screenshot.screenshotTaker.OcclusionRectRequestListener;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -25,12 +28,14 @@ import org.json.JSONObject;
 import org.json.JSONTokener;
 
 import java.lang.ref.WeakReference;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Collections;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 // Calls arrive on the Unity thread, not the UI thread. Start runs on the UI thread, and calls made while it is
 // pending queue behind it to keep their order.
@@ -41,14 +46,33 @@ public final class UXCamUnityBridge {
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
 
     private static volatile boolean sStartPending;
-    private static volatile WeakReference<Activity> sActivity = new WeakReference<>(null);
 
-    private static volatile float[] sOcclusionRects = new float[0];
-    private static boolean sOcclusionListenerAttached;
+    private static final String HOST_STREAM_PRIVACY = "privacy.regions";
+    // HostGroupState in the plugin's C#.
+    private static final int HOST_GROUP_OMITTED = 0;
+    private static final int HOST_GROUP_COMPLETE = 1;
+
+    private static final String HOST_PROVIDER_ID = "unity-" + UUID.randomUUID();
+    private static volatile HostRequirementCallback sHostCallback;
+    // The view the SDK took as Unity's. It lets go of a view that is gone, and so does this.
+    private static volatile WeakReference<View> sHostView = new WeakReference<>(null);
+    private static boolean sUnityActivityWatched;
+    private static boolean sHostRefusalLogged;
+
+    private static final Object HOST_LOCK = new Object();
+    // Guarded by HOST_LOCK: the size in dp of that view, what Unity sent last, and how many times it was sent.
+    private static float[] sHostViewSize;
+    private static HostSnapshot sHostSnapshot;
+    private static long sHostFrameId;
 
     @Keep
     public interface VerificationCallback {
         void onResult(boolean verified, String error);
+    }
+
+    @Keep
+    public interface HostRequirementCallback {
+        void onRequirement(long revision, boolean textInputRequired);
     }
 
     @Keep
@@ -62,7 +86,6 @@ public final class UXCamUnityBridge {
     @Keep
     public static void startWithConfiguration(final Activity activity, final String configJson, final String pluginType,
                                               final String pluginVersion, final VerificationCallback callback) {
-        sActivity = new WeakReference<>(activity);
         sStartPending = true;
         MAIN.post(new Runnable() {
             @Override
@@ -300,53 +323,237 @@ public final class UXCamUnityBridge {
         });
     }
 
-    // The SDK pulls rects on the UI thread after capturing each frame, so they're cached and converted on demand.
     @Keep
-    public static void setOcclusionRects(float[] normalizedRects) {
-        sOcclusionRects = normalizedRects != null ? normalizedRects : new float[0];
-        if (sOcclusionRects.length > 0) {
-            MAIN.post(new Runnable() { @Override public void run() { attachOcclusionListener(); } });
-        }
+    public static void attachHost(final HostRequirementCallback callback) {
+        sHostCallback = callback;
+        // The view tree belongs to the UI thread.
+        MAIN.post(new Runnable() {
+            @Override
+            public void run() {
+                watchUnityActivity();
+                attachUnityView();
+            }
+        });
     }
 
-    private static void attachOcclusionListener() {
-        if (sOcclusionListenerAttached) return;
+    // On the Unity thread, because Unity keeps drawing while the UI thread is busy and these must not fall behind its
+    // pixels. False while no view is attached, so that Unity sends the snapshot again.
+    @Keep
+    public static boolean sendHostSnapshot(long revision, int alwaysState, float[] always, int textInputState, float[] textInput) {
+        if (sHostView.get() == null) {
+            // An attachment has a revision of its own, which Unity answers once it has heard of it.
+            MAIN.post(new Runnable() { @Override public void run() { attachUnityView(); } });
+            return false;
+        }
+        synchronized (HOST_LOCK) {
+            sHostSnapshot = new HostSnapshot(revision, alwaysState, always, textInputState, textInput);
+            sendLastHostSnapshot();
+        }
+        return true;
+    }
+
+    // Holding HOST_LOCK, so frames are numbered in the order the SDK receives them.
+    private static void sendLastHostSnapshot() {
+        // Without values the SDK holds its frames back, as no rect can be placed in a view that has no size.
+        byte[] values = sHostViewSize != null ? sHostSnapshot.toJson(sHostViewSize[0], sHostViewSize[1]) : null;
+        UXCamHostGateway.send(HOST_STREAM_PRIVACY, sHostSnapshot.revision, ++sHostFrameId, values);
+    }
+
+    // On the UI thread. Attaches nothing while Unity has no view yet, or when the SDK refuses the one it has.
+    private static void attachUnityView() {
+        Activity activity = UnityPlayer.currentActivity;
+        View content = activity != null ? activity.findViewById(android.R.id.content) : null;
+        if (content == null) return;
+
+        View attached = sHostView.get();
+        if (attached != null && attached.getRootView() == content.getRootView()) return;
+
+        // Rects from Unity are fractions of the surface it draws into.
+        View surface = firstSurfaceView(content);
+        View view = surface != null ? surface : content;
         try {
-            UXCam.getDelegate().setListener(new OcclusionRectRequestListener() {
+            String host = new JSONObject()
+                    .put("protocolVersion", 1)
+                    .put("providerId", HOST_PROVIDER_ID)
+                    .put("captureFrame", false)
+                    .toString();
+            JSONObject reply = new JSONObject(UXCamHostGateway.attachHost(host, view, new UXCamHostGateway.Listener() {
                 @Override
-                public void requestOcclusionRects(OcclusionReadyCallback callback) {
-                    callback.onRectsReady(currentScreenRects());
+                public void onCommand(String command, String jsonArgs) {
+                    onHostCommand(command, jsonArgs);
                 }
-            });
-            sOcclusionListenerAttached = true;
+            }));
+            if (!reply.has("revision")) {
+                if (!sHostRefusalLogged) {
+                    sHostRefusalLogged = true;
+                    Log.w(TAG, "The UXCam host gateway refused Unity's view, so nothing Unity hides reaches UXCam: " + reply);
+                }
+                return;
+            }
+            sHostView = new WeakReference<>(view);
+            watchHostView(view);
+            noteHostRequirement(reply);
         } catch (Throwable t) {
-            Log.e(TAG, "Could not attach occlusion listener", t);
+            Log.e(TAG, "Could not attach to the UXCam host gateway", t);
         }
     }
 
-    static List<Rect> currentScreenRects() {
-        float[] rects = sOcclusionRects;
-        if (rects.length < 4) return Collections.emptyList();
-
-        Activity activity = sActivity.get();
-        View view = activity != null ? activity.findViewById(android.R.id.content) : null;
-        if (view == null || view.getWidth() == 0 || view.getHeight() == 0) return Collections.emptyList();
-
-        int[] origin = new int[2];
-        view.getLocationOnScreen(origin);
-        return toScreenRects(rects, origin[0], origin[1], view.getWidth(), view.getHeight());
+    private static View firstSurfaceView(View view) {
+        if (view instanceof SurfaceView) return view;
+        if (!(view instanceof ViewGroup)) return null;
+        ViewGroup group = (ViewGroup) view;
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View found = firstSurfaceView(group.getChildAt(i));
+            if (found != null) return found;
+        }
+        return null;
     }
 
-    static List<Rect> toScreenRects(float[] rects, int left, int top, int width, int height) {
-        List<Rect> out = new ArrayList<>(rects.length / 4);
-        for (int i = 0; i + 3 < rects.length; i += 4) {
-            int l = left + Math.round(rects[i] * width);
-            int t = top + Math.round(rects[i + 1] * height);
-            int r = left + Math.round((rects[i] + rects[i + 2]) * width);
-            int b = top + Math.round((rects[i + 1] + rects[i + 3]) * height);
-            if (r > l && b > t) out.add(new Rect(l, t, r, b));
+    // An activity that is created again has another view, and the SDK may not have seen the old one go.
+    private static void watchUnityActivity() {
+        Activity unity = UnityPlayer.currentActivity;
+        if (unity == null || sUnityActivityWatched) return;
+        sUnityActivityWatched = true;
+        unity.getApplication().registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
+            @Override
+            public void onActivityResumed(Activity activity) {
+                if (activity == UnityPlayer.currentActivity) attachUnityView();
+            }
+
+            @Override public void onActivityCreated(Activity activity, Bundle state) { }
+            @Override public void onActivityStarted(Activity activity) { }
+            @Override public void onActivityPaused(Activity activity) { }
+            @Override public void onActivityStopped(Activity activity) { }
+            @Override public void onActivitySaveInstanceState(Activity activity, Bundle state) { }
+            @Override public void onActivityDestroyed(Activity activity) { }
+        });
+    }
+
+    private static void watchHostView(View view) {
+        view.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+            @Override
+            public void onLayoutChange(View v, int left, int top, int right, int bottom,
+                                       int oldLeft, int oldTop, int oldRight, int oldBottom) {
+                if (v == sHostView.get()) publishHostViewSize(v);
+            }
+        });
+        view.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override public void onViewAttachedToWindow(View v) { }
+
+            @Override
+            public void onViewDetachedFromWindow(View v) {
+                if (v != sHostView.get()) return;
+                // Posted, because the view is still being taken out of the tree.
+                MAIN.post(new Runnable() { @Override public void run() { attachUnityView(); } });
+            }
+        });
+        publishHostViewSize(view);
+    }
+
+    // The SDK only reads a snapshot measured for the size the view has now, so the last one goes out again when the
+    // view is resized: Unity sends nothing new if what it hides kept its place on its surface.
+    private static void publishHostViewSize(View view) {
+        float density = view.getResources().getDisplayMetrics().density;
+        float[] size = view.getWidth() > 0 && view.getHeight() > 0 && density > 0
+                ? new float[] {view.getWidth() / density, view.getHeight() / density}
+                : null;
+        synchronized (HOST_LOCK) {
+            if (Arrays.equals(size, sHostViewSize)) return;
+            sHostViewSize = size;
+            if (sHostSnapshot != null) sendLastHostSnapshot();
         }
-        return out;
+    }
+
+    // On the UI thread.
+    private static void onHostCommand(String command, String jsonArgs) {
+        try {
+            if ("host.requirements".equals(command)) {
+                noteHostRequirement(new JSONObject(jsonArgs));
+            } else if ("host.ended".equals(command)) {
+                // The view is gone. Unity owes this revision an answer too, which attaches once there is another view.
+                noteHostRequirement(new JSONObject(jsonArgs));
+                attachUnityView();
+            }
+        } catch (Throwable t) {
+            Log.e(TAG, "Could not handle " + command, t);
+        }
+    }
+
+    // Unity answers every revision, as the SDK holds back frames until it has an answer, and is told whether this
+    // one wants text fields too.
+    private static void noteHostRequirement(JSONObject requirement) throws JSONException {
+        long revision = requirement.getLong("revision");
+        JSONArray policies = requirement.optJSONArray("requiredPolicies");
+        boolean textInput = false;
+        for (int i = 0; policies != null && i < policies.length(); i++) {
+            textInput |= HostSnapshot.TEXT_INPUT.equals(policies.optString(i));
+        }
+        sHostCallback.onRequirement(revision, textInput);
+    }
+
+    // Everything Unity hides, with rects as fractions of its surface.
+    private static final class HostSnapshot {
+        static final String ALWAYS = "always";
+        static final String TEXT_INPUT = "textInput";
+
+        final long revision;
+        private final int alwaysState;
+        private final float[] always;
+        private final int textInputState;
+        private final float[] textInput;
+
+        HostSnapshot(long revision, int alwaysState, float[] always, int textInputState, float[] textInput) {
+            this.revision = revision;
+            this.alwaysState = alwaysState;
+            this.always = always;
+            this.textInputState = textInputState;
+            this.textInput = textInput;
+        }
+
+        // In dp of a view that has this size.
+        byte[] toJson(float width, float height) {
+            try {
+                JSONArray privacy = new JSONArray();
+                addGroup(privacy, ALWAYS, alwaysState, always, width, height);
+                addGroup(privacy, TEXT_INPUT, textInputState, textInput, width, height);
+                return new JSONObject()
+                        .put("referenceWidth", width)
+                        .put("referenceHeight", height)
+                        .put("privacy", privacy)
+                        .toString()
+                        .getBytes(StandardCharsets.UTF_8);
+            } catch (JSONException e) {
+                return null;
+            }
+        }
+
+        // Adds nothing for a group the SDK did not ask for, which is how it is told nothing about that group. A rect
+        // that can't be placed leaves the whole group unknown.
+        private static void addGroup(JSONArray privacy, String policy, int state, float[] rects, float width, float height)
+                throws JSONException {
+            if (state == HOST_GROUP_OMITTED) return;
+
+            JSONObject group = new JSONObject().put("policy", policy);
+            privacy.put(group);
+            if (state != HOST_GROUP_COMPLETE || rects == null) {
+                group.put("state", "unknown");
+                return;
+            }
+
+            JSONArray regions = new JSONArray();
+            for (int i = 0; i + 3 < rects.length; i += 4) {
+                double x = (double) rects[i] * width;
+                double y = (double) rects[i + 1] * height;
+                double w = (double) rects[i + 2] * width;
+                double h = (double) rects[i + 3] * height;
+                if (Double.isNaN(x + y + w + h) || Double.isInfinite(x + y + w + h)) {
+                    group.put("state", "unknown");
+                    return;
+                }
+                if (w > 0 && h > 0) regions.put(new JSONObject().put("rect", new JSONArray().put(x).put(y).put(w).put(h)));
+            }
+            group.put("state", "complete").put("regions", regions);
+        }
     }
 
     private static void dispatch(final Runnable call) {

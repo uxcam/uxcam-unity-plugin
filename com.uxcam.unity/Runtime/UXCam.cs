@@ -52,6 +52,8 @@ namespace UXCamSDK
 
             Configuration = configuration;
             UXCamRuntime.EnsureCreated();
+            // Before the start, so that the SDK records no frame of Unity's that it has not been told about.
+            HostGateway.Attach(Platform);
 
             if (configuration.CaptureUnhandledExceptions)
                 UXCamExceptionReporter.Enable();
@@ -127,7 +129,15 @@ namespace UXCamSDK
             Platform.TagScreenName(screenName, isAutomatic: false);
         }
 
-        /// <summary>Stops recording video while the named screen is visible.</summary>
+        /// <summary>
+        /// Leaves the named screen out of the session's screen timeline. Tags for that name are ignored until it
+        /// is removed, so the time spent there stays with the screen tagged before it.
+        /// </summary>
+        /// <remarks>
+        /// Only the timeline entry is dropped: video and touches are still recorded while the screen is visible.
+        /// To keep a screen out of the video, use <see cref="OccludeSensitiveScreen"/> or
+        /// <see cref="ApplyOcclusion"/>.
+        /// </remarks>
         public static void AddScreenNameToIgnore(string screenName)
         {
             if (!RequireNonEmpty(screenName, nameof(AddScreenNameToIgnore))) return;
@@ -233,12 +243,16 @@ namespace UXCamSDK
         public static void OccludeSensitiveScreen(bool hide, bool hideGestures = true) => Platform.OccludeSensitiveScreen(hide, hideGestures);
 
         /// <summary>
-        /// Hides native text fields, such as the input box iOS and Android show over the keyboard for
-        /// <see cref="TouchScreenKeyboard"/>. Unity UI text is not native; use <see cref="UXCamOcclude"/> for it.
+        /// Hides every text field: Unity UI <c>InputField</c> and <c>TMP_InputField</c>, and native text fields such
+        /// as the input box iOS and Android show over the keyboard for <see cref="TouchScreenKeyboard"/>.
         /// </summary>
-        public static void OccludeAllTextFields(bool occlude) => Platform.OccludeAllTextFields(occlude);
+        public static void OccludeAllTextFields(bool occlude)
+        {
+            if (occlude) UXCamRuntime.EnsureCreated();
+            Platform.OccludeAllTextFields(occlude);
+        }
 
-        /// <summary>Applies a blur or overlay occlusion at runtime.</summary>
+        /// <summary>Applies a blur, overlay or text field occlusion at runtime.</summary>
         /// <remarks>
         /// On iOS, <see cref="UXCamOcclusion.ExcludeMentionedScreens"/> is only honoured when the occlusion is passed in
         /// <see cref="UXCamConfiguration.Occlusions"/>; at runtime the occlusion applies to <see cref="UXCamOcclusion.Screens"/>.
@@ -246,6 +260,7 @@ namespace UXCamSDK
         public static void ApplyOcclusion(UXCamOcclusion occlusion)
         {
             if (occlusion == null) throw new ArgumentNullException(nameof(occlusion));
+            if (occlusion is UXCamOccludeAllTextFields) UXCamRuntime.EnsureCreated();
             Platform.ApplyOcclusion(MiniJson.Serialize(occlusion.ToDictionary()));
         }
 

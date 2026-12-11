@@ -9,6 +9,9 @@ namespace UXCamSDK.Internal
     {
         // int rather than bool: a C bool passed through a function pointer has no portable marshalling.
         delegate void VerificationCallback(int requestId, int verified);
+        delegate void HostRequirementCallback(long revision, int textInputRequired);
+
+        static Action<long, bool> s_OnHostRequirement;
 
         static readonly object s_Lock = new object();
         static readonly System.Collections.Generic.Dictionary<int, Action<bool>> s_Pending =
@@ -82,7 +85,22 @@ namespace UXCamSDK.Internal
         public void OccludeAllTextFields(bool occlude) => _UXCam_OccludeAllTextFields(occlude);
         public void ApplyOcclusion(string occlusionJson) => _UXCam_ApplyOcclusion(occlusionJson);
         public void RemoveOcclusion(string occlusionJson) => _UXCam_RemoveOcclusion(occlusionJson);
-        public void SetOcclusionRects(float[] normalizedRects) => _UXCam_SetOcclusionRects(normalizedRects, normalizedRects.Length / 4);
+
+        public void AttachHost(Action<long, bool> onRequirement)
+        {
+            s_OnHostRequirement = onRequirement;
+            _UXCam_AttachHost(OnHostRequirement);
+        }
+
+        public bool SendHostSnapshot(long revision, HostGroupState alwaysState, float[] always,
+            HostGroupState textInputState, float[] textInput) =>
+            _UXCam_SendHostSnapshot(revision, (int)alwaysState, always, always.Length / 4,
+                (int)textInputState, textInput, textInput.Length / 4);
+
+        public bool HostViewChanged() => _UXCam_HostViewChanged();
+
+        [MonoPInvokeCallback(typeof(HostRequirementCallback))]
+        static void OnHostRequirement(long revision, int textInputRequired) => s_OnHostRequirement?.Invoke(revision, textInputRequired != 0);
 
         // Native strings returned to C# are malloc'd copies; the marshaller frees them.
         [DllImport("__Internal")] static extern void _UXCam_StartWithConfiguration(string configJson, string pluginType, string pluginVersion, int requestId, VerificationCallback callback);
@@ -119,7 +137,9 @@ namespace UXCamSDK.Internal
         [DllImport("__Internal")] static extern void _UXCam_OccludeAllTextFields([MarshalAs(UnmanagedType.I1)] bool occlude);
         [DllImport("__Internal")] static extern void _UXCam_ApplyOcclusion(string occlusionJson);
         [DllImport("__Internal")] static extern void _UXCam_RemoveOcclusion(string occlusionJson);
-        [DllImport("__Internal")] static extern void _UXCam_SetOcclusionRects(float[] normalizedRects, int count);
+        [DllImport("__Internal")] static extern void _UXCam_AttachHost(HostRequirementCallback callback);
+        [DllImport("__Internal")] [return: MarshalAs(UnmanagedType.I1)] static extern bool _UXCam_HostViewChanged();
+        [DllImport("__Internal")] [return: MarshalAs(UnmanagedType.I1)] static extern bool _UXCam_SendHostSnapshot(long revision, int alwaysState, float[] always, int alwaysCount, int textInputState, float[] textInput, int textInputCount);
     }
 }
 #endif

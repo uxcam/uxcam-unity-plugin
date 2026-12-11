@@ -4,7 +4,7 @@ using UnityEngine;
 namespace UXCamSDK
 {
     /// <summary>
-    /// A whole-screen occlusion rule: blur or overlay entire screens, or hide native text fields.
+    /// A whole-screen occlusion rule: blur or overlay entire screens, or hide every text field.
     /// Pass it in <see cref="UXCamConfiguration.Occlusions"/> or to <see cref="UXCam.ApplyOcclusion"/>.
     /// To hide part of the screen, use the <see cref="UXCamOcclude"/> component.
     /// </summary>
@@ -88,7 +88,8 @@ namespace UXCamSDK
     }
 
     /// <summary>
-    /// Hides native text fields, such as the input box shown over the keyboard for <see cref="TouchScreenKeyboard"/>.
+    /// Hides Unity UI <c>InputField</c> and <c>TMP_InputField</c>, and native text fields such as the input box shown
+    /// over the keyboard for <see cref="TouchScreenKeyboard"/>.
     /// </summary>
     public sealed class UXCamOccludeAllTextFields : UXCamOcclusion
     {

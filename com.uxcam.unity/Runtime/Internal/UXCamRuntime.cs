@@ -24,6 +24,12 @@ namespace UXCamSDK.Internal
             StartCoroutine(FlushOcclusionAtEndOfFrame());
         }
 
+        // The flushes stop with this component, while Unity keeps drawing.
+        void OnDisable()
+        {
+            HostGateway.LoseTrack(UXCam.Platform);
+        }
+
         void Update()
         {
             UXCamMainThread.Drain();
@@ -35,7 +41,7 @@ namespace UXCamSDK.Internal
             while (true)
             {
                 yield return s_EndOfFrame;
-                OcclusionRectTracker.Flush(UXCam.Platform, Screen.width, Screen.height);
+                OcclusionRectTracker.FlushOrLoseTrack(UXCam.Platform, Screen.width, Screen.height);
             }
         }
 
