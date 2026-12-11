@@ -5,6 +5,9 @@ All notable changes to this package are documented here. The format is based on
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-11
+
 First release of UXCam as a Unity package. It replaces the earlier plugin (`uxcam/uxcam-unity`).
 
 Includes UXCam iOS 3.13.1 and UXCam Android 3.14.0.
+
