@@ -30,7 +30,7 @@ namespace UXCamSDK.Editor
         static void OpenSettings() => SettingsService.OpenProjectSettings(SettingsPath);
 
         [MenuItem("Tools/UXCam/Documentation", priority = 20)]
-        static void OpenDocumentation() => Application.OpenURL("https://developer.uxcam.com");
+        static void OpenDocumentation() => Application.OpenURL("https://github.com/uxcam/uxcam-unity-plugin#readme");
 
         internal static UXCamSettings GetOrCreateSettings()
         {
@@ -77,8 +77,9 @@ namespace UXCamSDK.Editor
             Section("Startup");
             Field("m_StartAutomatically", "Start Automatically");
             EditorGUILayout.HelpBox(
-                "To record screen video, call UXCam.OptIntoVideoRecording() before UXCam starts, once you have " +
-                "the user's consent. With Start Automatically, call it from Awake in your first scene.",
+                "Screen video is off by default on iOS and on by default on Android. To choose, call " +
+                "UXCam.OptIntoVideoRecording() or UXCam.OptOutOfVideoRecording() before UXCam starts. With Start " +
+                "Automatically, call it from Awake in your first scene.",
                 MessageType.Info);
             Field("m_TagScenesAutomatically", "Tag Scenes as Screens");
             Field("m_CaptureUnhandledExceptions", "Report Unhandled C# Exceptions");
