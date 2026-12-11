@@ -6,7 +6,7 @@
     <androidPackage spec="androidx.annotation:annotation:1.2.0" />
   </androidPackages>
 
-  <remoteSwiftPackage url="https://github.com/uxcam/uxcam-ios.git" version="3.13.0">
+  <remoteSwiftPackage url="https://github.com/uxcam/uxcam-ios.git" version="3.13.1">
     <swiftPackage name="UXCam" />
   </remoteSwiftPackage>
 </dependencies>
